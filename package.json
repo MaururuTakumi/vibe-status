@@ -1,0 +1,28 @@
+{
+  "name": "vibe-status",
+  "version": "0.1.0",
+  "description": "A local, read-only work-status dashboard for vibe coding with AI agents.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MaururuTakumi/vibe-status.git"
+  },
+  "homepage": "https://github.com/MaururuTakumi/vibe-status#readme",
+  "bugs": {
+    "url": "https://github.com/MaururuTakumi/vibe-status/issues"
+  },
+  "type": "module",
+  "bin": {
+    "asd": "./bin/asd.js"
+  },
+  "scripts": {
+    "start": "node ./bin/asd.js serve",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1"
+  }
+}

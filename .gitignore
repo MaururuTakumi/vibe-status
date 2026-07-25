@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+coverage/
+.agent-status/
+site/
+*.log
+*.pyc
+__pycache__/
+skills/vibe-status/scripts/dashboard-root.txt
+skills/vibe-status/scripts/site-url.txt

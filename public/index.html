@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vibe Status</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">V</span>
+          <div>
+            <strong>Vibe Status</strong>
+            <small>local dashboard</small>
+          </div>
+        </div>
+        <button class="nav-overview is-active" id="overview-button" type="button">
+          <span>全プロジェクト</span>
+          <span class="nav-count" id="project-count">0</span>
+        </button>
+        <nav id="project-nav" aria-label="プロジェクト"></nav>
+        <div class="sidebar-footer">
+          <span class="status-dot"></span>
+          <span id="connection-label">接続中</span>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">WORKSPACE OVERVIEW</p>
+            <h1 id="page-title">全プロジェクト</h1>
+          </div>
+          <div class="updated-label" id="updated-label">読み込み中...</div>
+        </header>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <section id="content" aria-live="polite"></section>
+      </main>
+    </div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

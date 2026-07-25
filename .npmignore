@@ -1,0 +1,11 @@
+.github/
+.agent-status/
+coverage/
+node_modules/
+site/
+test/
+*.log
+*.pyc
+__pycache__/
+skills/vibe-status/scripts/dashboard-root.txt
+skills/vibe-status/scripts/site-url.txt

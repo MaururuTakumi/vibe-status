@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vibe Status"
+  short_description: "複数プロジェクトのAI作業状況をローカル画面で追跡"
+  default_prompt: "Use $vibe-status to open the local work-status dashboard and track this task."
