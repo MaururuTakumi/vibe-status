@@ -8,6 +8,21 @@ description: Start and maintain the local Vibe Status dashboard for long-running
 Keep project names, task details, Issue snapshots, progress notes, and YAML on
 the user's machine.
 
+## First-run onboarding
+
+If the launcher reports that `dashboard root` is not configured, tell the user
+to run `./install.sh` inside their Vibe Status checkout. Never invent an
+absolute path.
+
+GitHub Issue enrichment is optional. A missing or unauthenticated `gh` CLI must
+not block local setup; explain that the user can continue and enable it later
+with `gh auth login`. ChatGPT login is not required for the OSS workflow.
+
+After installation, the default dashboard is local at
+`http://127.0.0.1:7787/`. Tell the user to invoke
+`$vibe-status このプロジェクトの作業を追跡して` from each Codex project they
+want to add.
+
 ## Start
 
 Run once from the current project:
@@ -20,6 +35,9 @@ python3 ~/.codex/skills/vibe-status/scripts/vibe_status.py start \
 Read the returned JSON. Open `launch_url`. Preserve `dashboard_root` for later
 CLI updates. If the user only asked to open the dashboard, stop after it is
 visible.
+
+Use `--port PORT` or `VIBE_STATUS_PORT` only when the default port is
+unavailable. The same port must be used for later `status` and `stop` calls.
 
 ## Track the current task
 

@@ -9,3 +9,4 @@ test/
 __pycache__/
 skills/vibe-status/scripts/dashboard-root.txt
 skills/vibe-status/scripts/site-url.txt
+skills/vibe-status/evals/

@@ -579,6 +579,118 @@ h3 {
   word-break: break-word;
 }
 
+.onboarding-card {
+  max-width: 720px;
+  margin: 56px auto 0;
+  padding: 36px;
+  border: 1px solid rgba(102, 145, 255, 0.24);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 90% 0%, rgba(104, 90, 255, 0.14), transparent 34%),
+    linear-gradient(145deg, #1a1e26, #15181e);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.26);
+}
+
+.onboarding-badge {
+  display: inline-flex;
+  padding: 6px 9px;
+  border: 1px solid rgba(88, 210, 161, 0.25);
+  border-radius: 999px;
+  background: rgba(88, 210, 161, 0.08);
+  color: var(--green);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.onboarding-card h2 {
+  margin: 20px 0 8px;
+  font-size: clamp(24px, 4vw, 36px);
+  letter-spacing: -0.04em;
+}
+
+.onboarding-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.onboarding-steps {
+  display: grid;
+  gap: 14px;
+  margin: 28px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-steps li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.onboarding-steps li > span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(84, 136, 255, 0.14);
+  color: #8bb0ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.onboarding-steps strong {
+  color: #eef1f7;
+  font-size: 13px;
+}
+
+.onboarding-steps p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.onboarding-command {
+  display: block;
+  overflow-x: auto;
+  padding: 16px 18px;
+  border: 1px solid rgba(84, 136, 255, 0.23);
+  border-radius: 12px;
+  background: #101319;
+  color: #9ebcff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.onboarding-optional {
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.onboarding-optional strong {
+  color: #e8ebf1;
+  font-size: 11px;
+}
+
+.onboarding-optional p,
+.onboarding-privacy {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.onboarding-privacy {
+  margin-top: 18px;
+}
+
 @media (max-width: 920px) {
   body {
     min-width: 0;
@@ -595,5 +707,10 @@ h3 {
   .task-grid,
   .project-grid {
     grid-template-columns: 1fr;
+  }
+
+  .onboarding-card {
+    margin-top: 28px;
+    padding: 26px 22px;
   }
 }
