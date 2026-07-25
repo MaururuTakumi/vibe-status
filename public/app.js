@@ -212,8 +212,54 @@ function renderSidebar() {
   }
 }
 
+function onboardingCard() {
+  return element("section", { className: "onboarding-card" }, [
+    element("div", { className: "onboarding-badge", text: "SETUP COMPLETE" }),
+    element("h2", { text: "Vibe Statusの準備ができました" }),
+    element("p", {
+      className: "onboarding-lead",
+      text: "次は、追跡したいプロジェクトをCodexで開いてください。",
+    }),
+    element("ol", { className: "onboarding-steps" }, [
+      element("li", {}, [
+        element("span", { text: "1" }),
+        element("div", {}, [
+          element("strong", { text: "Codexでプロジェクトを開く" }),
+          element("p", { text: "普段どおり、作業したいリポジトリを選びます。" }),
+        ]),
+      ]),
+      element("li", {}, [
+        element("span", { text: "2" }),
+        element("div", {}, [
+          element("strong", { text: "Skillを呼び出す" }),
+          element("p", { text: "Codexの入力欄へ、次の1行を入力します。" }),
+        ]),
+      ]),
+    ]),
+    element("code", {
+      className: "onboarding-command",
+      text: "$vibe-status このプロジェクトの作業を追跡して",
+    }),
+    element("div", { className: "onboarding-optional" }, [
+      element("strong", { text: "GitHub Issue連携は任意です" }),
+      element("p", {
+        text: "Issue番号とタイトルも表示したい場合だけ、ターミナルで gh auth login を実行してください。",
+      }),
+    ]),
+    element("p", {
+      className: "onboarding-privacy",
+      text: "プロジェクト名と進捗YAMLは、このコンピューター内だけに保存されます。",
+    }),
+  ]);
+}
+
 function renderOverview(content) {
   document.querySelector("#page-title").textContent = "全プロジェクト";
+  if (state.data.projects.length === 0) {
+    content.append(onboardingCard());
+    return;
+  }
+
   const actionTasks = state.data.projects.flatMap((project) =>
     project.tasks
       .filter((task) =>

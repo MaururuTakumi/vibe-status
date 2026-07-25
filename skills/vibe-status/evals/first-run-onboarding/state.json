@@ -1,0 +1,10 @@
+{
+  "target": "skills/vibe-status",
+  "template": "generic",
+  "created_at": "20260725-163404",
+  "acceptance_rule": "Accept only if candidate validation score is strictly higher than baseline.",
+  "baseline_validation_rate": 0.3333333333333333,
+  "candidate_validation_rate": 1.0,
+  "accepted": true,
+  "accepted_edit": "Add a bounded first-run section covering install recovery, optional gh authentication, local URL, and the first Codex command."
+}

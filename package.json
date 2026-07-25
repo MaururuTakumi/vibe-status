@@ -1,6 +1,6 @@
 {
   "name": "vibe-status",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A local, read-only work-status dashboard for vibe coding with AI agents.",
   "license": "MIT",
   "repository": {

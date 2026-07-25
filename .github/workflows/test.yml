@@ -19,3 +19,25 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm audit --omit=dev
+
+  onboarding:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: |
+          CODEX_HOME="$RUNNER_TEMP/codex" \
+          ASD_HOME="$RUNNER_TEMP/status" \
+          VIBE_STATUS_CACHE_DIR="$RUNNER_TEMP/vibe-status-cache" \
+          ./install.sh --yes --no-open --no-gh --port 7793
+      - run: curl -fsS http://127.0.0.1:7793/api/health
+      - run: grep -Fx "$GITHUB_WORKSPACE" "$RUNNER_TEMP/codex/skills/vibe-status/scripts/dashboard-root.txt"
+      - run: |
+          VIBE_STATUS_CACHE_DIR="$RUNNER_TEMP/vibe-status-cache" \
+          python3 "$RUNNER_TEMP/codex/skills/vibe-status/scripts/vibe_status.py" stop --port 7793

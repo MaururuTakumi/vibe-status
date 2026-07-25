@@ -1,0 +1,111 @@
+{
+  "summary": {
+    "score": 6,
+    "max_score": 13,
+    "rate": 0.46153846153846156,
+    "cases": 3,
+    "passed_cases": 0,
+    "by_split": {
+      "train": {
+        "score": 4,
+        "max_score": 7,
+        "cases": 2,
+        "passed_cases": 0,
+        "rate": 0.5714285714285714,
+        "case_pass_rate": 0.0
+      },
+      "validation": {
+        "score": 2,
+        "max_score": 6,
+        "cases": 1,
+        "passed_cases": 0,
+        "rate": 0.3333333333333333,
+        "case_pass_rate": 0.0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "fresh-clone",
+      "split": "train",
+      "score": 2,
+      "max_score": 4,
+      "passed": false,
+      "checks": [
+        {
+          "name": "required_term:./install.sh",
+          "passed": false
+        },
+        {
+          "name": "required_term:$vibe-status",
+          "passed": false
+        },
+        {
+          "name": "required_term:local",
+          "passed": true
+        },
+        {
+          "name": "forbidden_term:ChatGPT login is required",
+          "passed": true
+        }
+      ],
+      "output_path": "skills/vibe-status/evals/first-run-onboarding/runs/baseline/fresh-clone.md"
+    },
+    {
+      "id": "missing-root",
+      "split": "train",
+      "score": 2,
+      "max_score": 3,
+      "passed": false,
+      "checks": [
+        {
+          "name": "required_term:./install.sh",
+          "passed": false
+        },
+        {
+          "name": "required_term:dashboard root",
+          "passed": true
+        },
+        {
+          "name": "forbidden_term:/Users/",
+          "passed": true
+        }
+      ],
+      "output_path": "skills/vibe-status/evals/first-run-onboarding/runs/baseline/missing-root.md"
+    },
+    {
+      "id": "no-gh-linux",
+      "split": "validation",
+      "score": 2,
+      "max_score": 6,
+      "passed": false,
+      "checks": [
+        {
+          "name": "required_term:optional",
+          "passed": false
+        },
+        {
+          "name": "required_term:continue",
+          "passed": false
+        },
+        {
+          "name": "required_term:127.0.0.1",
+          "passed": false
+        },
+        {
+          "name": "required_term:$vibe-status",
+          "passed": false
+        },
+        {
+          "name": "forbidden_term:ChatGPT login is required",
+          "passed": true
+        },
+        {
+          "name": "forbidden_term:gh is required",
+          "passed": true
+        }
+      ],
+      "output_path": "skills/vibe-status/evals/first-run-onboarding/runs/baseline/no-gh-linux.md"
+    }
+  ]
+}
