@@ -60,13 +60,19 @@ function arrayFlag(value) {
   return Array.isArray(value) ? value : [value];
 }
 
-function parseSubtasks(value) {
-  return arrayFlag(value).map((entry, index) => {
+function parseSubtasks(value, gapSteps) {
+  const entries = arrayFlag(value);
+  const steps = arrayFlag(gapSteps);
+  if (steps.length > 0 && steps.length !== entries.length) {
+    throw new Error("--subtask-gap-stepは--subtaskと同じ件数で指定してください");
+  }
+  return entries.map((entry, index) => {
     const [title, plainTitle] = String(entry).split("|", 2);
     return {
       id: `s${index + 1}`,
       title,
       plain_title: plainTitle || title,
+      ...(steps.length > 0 ? { plain_gap_step: steps[index] } : {}),
     };
   });
 }
@@ -92,20 +98,24 @@ export function helpText() {
             [--theme THEME] [--issue OWNER/REPO#123] [--project PATH]
             [--goal TEXT] [--why-now TEXT] [--user-impact TEXT]
             [--plain-theme TEXT] [--plain-goal TEXT]
+            [--plain-current-state TEXT] [--plain-target-state TEXT] [--plain-gap TEXT]
+            [--subtask-gap-step TEXT ...]
   asd add-subtask TASK_ID --title TITLE --plain-title TEXT [--parent ID]
             [--id ID] [--purpose TEXT] [--activity TEXT]
             [--technical-area TEXT] [--technology NAME] [--deliverable TEXT]
-            [--result TEXT] [--state todo|doing|done|skipped]
+            [--result TEXT] [--plain-gap-step TEXT] [--state todo|doing|done|skipped]
             [--evidence TYPE:REF] [--project PATH] [--claim]
   asd update TASK_ID [--subtask s1 --state todo|doing|done|skipped]
             [--evidence TYPE:REF] [--note TEXT] [--next TEXT]
             [--purpose TEXT] [--activity TEXT] [--technical-area TEXT]
             [--technology NAME] [--deliverable TEXT] [--result TEXT]
+            [--title TEXT] [--plain-title TEXT] [--plain-gap-step TEXT]
             [--lifecycle active|stuck|waiting_human|abandoned]
             [--stuck-reason TEXT] [--needs-human TEXT] [--claim]
             [--plain-theme TEXT] [--plain-goal TEXT] [--plain-note TEXT]
             [--plain-next TEXT] [--plain-stuck-reason TEXT]
             [--plain-needs-human TEXT]
+            [--plain-current-state TEXT] [--plain-target-state TEXT] [--plain-gap TEXT]
             [--event-id ID] [--event-type TYPE] [--event-summary TEXT]
             [--event-actor NAME] [--event-reason TEXT] [--event-impact TEXT]
             [--event-plain-summary TEXT] [--event-plain-reason TEXT]
@@ -197,9 +207,12 @@ export async function runCli(argv = process.argv.slice(2)) {
       issueLookup,
       goal: flags.goal,
       plainGoal: flags["plain-goal"],
+      plainCurrentState: flags["plain-current-state"],
+      plainTargetState: flags["plain-target-state"],
+      plainGap: flags["plain-gap"],
       whyNow: flags["why-now"],
       userImpact: flags["user-impact"],
-      subtasks: parseSubtasks(flags.subtask),
+      subtasks: parseSubtasks(flags.subtask, flags["subtask-gap-step"]),
       agent: flags.agent || "codex",
       session: flags.session || process.env.ASD_SESSION_ID || null,
       home,
@@ -226,6 +239,7 @@ export async function runCli(argv = process.argv.slice(2)) {
         : arrayFlag(flags.technology),
       deliverable: flags.deliverable,
       result: flags.result,
+      plainGapStep: flags["plain-gap-step"],
       state: flags.state || "todo",
       evidence: arrayFlag(flags.evidence),
       agent: flags.agent,
@@ -249,6 +263,9 @@ export async function runCli(argv = process.argv.slice(2)) {
       nextAction: flags.next,
       plainTheme: flags["plain-theme"],
       plainGoal: flags["plain-goal"],
+      plainCurrentState: flags["plain-current-state"],
+      plainTargetState: flags["plain-target-state"],
+      plainGap: flags["plain-gap"],
       plainNote: flags["plain-note"],
       plainNextAction: flags["plain-next"],
       lifecycle: flags.lifecycle,
@@ -276,6 +293,9 @@ export async function runCli(argv = process.argv.slice(2)) {
         : arrayFlag(flags.technology),
       deliverable: flags.deliverable,
       result: flags.result,
+      subtaskTitle: flags.title,
+      subtaskPlainTitle: flags["plain-title"],
+      plainGapStep: flags["plain-gap-step"],
     });
     print(flags.json ? task : `更新しました: ${task.id} (revision ${task.revision})`, flags.json);
     return;

@@ -14,6 +14,7 @@ Vibe Statusは、複数プロジェクトで動くCodexやClaude CodeなどのAI
 ## 特徴
 
 - 複数プロジェクトの現在地を1つの画面に集約
+- 専門知識がなくても、現在・目標・不足・次の一歩を追える
 - 大きなテーマ、サブタスク、スタック、判断待ちを表示
 - GitHub Issueの番号・タイトル・URLを`gh` CLIから取得
 - 完了にはテストや変更ファイルなどのevidenceが必要
@@ -111,8 +112,13 @@ node ./bin/asd.js start \
   --plain-title "画面をリアルタイム更新する" \
   --theme "Realtime" \
   --issue OWNER/REPO#123 \
+  --plain-current-state "画面は更新し直さないと新しい状態が見えない" \
+  --plain-target-state "画面を開いたまま新しい状態が見える" \
+  --plain-gap "状態変更を画面へ届ける仕組みがない" \
   --subtask "Define state|状態形式を決める" \
-  --subtask "Build UI|画面を作る"
+  --subtask-gap-step "画面へ届ける情報を決める" \
+  --subtask "Build UI|画面を作る" \
+  --subtask-gap-step "決めた情報を画面に表示する"
 
 node ./bin/asd.js serve
 ```

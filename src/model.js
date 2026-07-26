@@ -151,12 +151,29 @@ export function validateTaskData(task) {
     "plain_goal",
     "plain_progress_note",
     "plain_next_action",
+    "plain_current_state",
+    "plain_target_state",
+    "plain_gap",
   ]) {
     if (!Object.prototype.hasOwnProperty.call(task, key)) continue;
     if (typeof task[key] !== "string" || !task[key].trim()) {
       errors.push(`${key}は空でない文字列である必要があります`);
     } else if (INTERNAL_SNAKE_CASE_TOKEN.test(task[key])) {
       errors.push(`${key}に内部識別子形式の語を含めることはできません`);
+    }
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(task, "plain_gap") &&
+    (!isNonEmptyString(task.plain_current_state) || !isNonEmptyString(task.plain_target_state))
+  ) {
+    errors.push("plain_gapにはplain_current_stateとplain_target_stateが必要です");
+  }
+  for (const subtask of task.subtasks) {
+    if (!Object.prototype.hasOwnProperty.call(subtask, "plain_gap_step")) continue;
+    if (!isNonEmptyString(subtask.plain_gap_step)) {
+      errors.push(`subtask ${subtask.id} のplain_gap_stepは空でない文字列である必要があります`);
+    } else if (INTERNAL_SNAKE_CASE_TOKEN.test(subtask.plain_gap_step)) {
+      errors.push(`subtask ${subtask.id} のplain_gap_stepに内部識別子形式の語を含めることはできません`);
     }
   }
   if (task.stuck && typeof task.stuck === "object") {
@@ -412,6 +429,9 @@ export async function startTask({
   issueLookup = null,
   goal,
   plainGoal,
+  plainCurrentState,
+  plainTargetState,
+  plainGap,
   whyNow,
   userImpact,
   subtasks,
@@ -449,6 +469,9 @@ export async function startTask({
       deliverable: subtask.deliverable,
       result: subtask.result,
     });
+    if (subtask.plain_gap_step !== undefined) {
+      normalized.plain_gap_step = subtask.plain_gap_step;
+    }
     return normalized;
   });
 
@@ -464,6 +487,9 @@ export async function startTask({
     ...(issueLookup ? { issue_lookup: issueLookup } : {}),
     ...(goal ? { goal } : {}),
     ...(plainGoal !== undefined ? { plain_goal: plainGoal } : {}),
+    ...(plainCurrentState !== undefined ? { plain_current_state: plainCurrentState } : {}),
+    ...(plainTargetState !== undefined ? { plain_target_state: plainTargetState } : {}),
+    ...(plainGap !== undefined ? { plain_gap: plainGap } : {}),
     ...(whyNow ? { why_now: whyNow } : {}),
     ...(userImpact ? { user_impact: userImpact } : {}),
     lifecycle: "active",
@@ -474,7 +500,9 @@ export async function startTask({
     plain_progress_note: `「${normalizedSubtasks[0].plain_title}」に着手`,
     stuck: null,
     next_action: normalizedSubtasks[0].plain_title,
-    plain_next_action: normalizedSubtasks[0].plain_title,
+    plain_next_action: normalizedSubtasks[0].plain_gap_step
+      ? `${normalizedSubtasks[0].plain_title}。これで、${normalizedSubtasks[0].plain_gap_step}`
+      : normalizedSubtasks[0].plain_title,
     created_at: iso(now),
     updated_at: iso(now),
     updated_by: session || agent,
@@ -559,6 +587,7 @@ export async function addSubtask({
   technologies,
   deliverable,
   result,
+  plainGapStep,
   state = "todo",
   evidence = [],
   agent,
@@ -621,6 +650,7 @@ export async function addSubtask({
       deliverable,
       result,
     });
+    if (plainGapStep !== undefined) subtask.plain_gap_step = plainGapStep;
     if (state === "done" && normalizedEvidence.length === 0) {
       throw new Error("subtaskをdoneにするには--evidenceが必要です");
     }
@@ -635,6 +665,11 @@ export async function addSubtask({
       task.current_subtask = subtaskId;
     }
     task.subtasks.push(subtask);
+    // A new step changes what is currently known and what remains to close.
+    // The target is still valid, but the current state and gap need a fresh
+    // reader-facing record.
+    delete task.plain_current_state;
+    delete task.plain_gap;
 
     if (agent || session || claim) {
       task.agent = {
@@ -672,6 +707,9 @@ export async function updateTask({
   nextAction,
   plainTheme,
   plainGoal,
+  plainCurrentState,
+  plainTargetState,
+  plainGap,
   plainNote,
   plainNextAction,
   lifecycle,
@@ -697,6 +735,9 @@ export async function updateTask({
   technologies,
   deliverable,
   result,
+  subtaskTitle,
+  subtaskPlainTitle,
+  plainGapStep,
   now = new Date(),
 } = {}) {
   const canonicalPath = await canonicalProjectPath(projectPath);
@@ -735,11 +776,20 @@ export async function updateTask({
       technologies,
       deliverable,
       result,
+      subtaskTitle,
+      subtaskPlainTitle,
+      plainGapStep,
     ].some((value) => value !== undefined);
     if (subtaskId) {
       const target = task.subtasks.find((item) => item.id === subtaskId);
       if (!target) throw new Error(`subtaskが見つかりません: ${subtaskId}`);
       const previousState = target.state;
+      const titleChanged =
+        (subtaskTitle !== undefined && subtaskTitle !== target.title) ||
+        (subtaskPlainTitle !== undefined && subtaskPlainTitle !== target.plain_title);
+      const activityChanged = activity !== undefined && activity !== target.activity;
+      if (subtaskTitle !== undefined) target.title = subtaskTitle;
+      if (subtaskPlainTitle !== undefined) target.plain_title = subtaskPlainTitle;
       applySubtaskDetails(target, {
         purpose,
         activity,
@@ -748,6 +798,10 @@ export async function updateTask({
         deliverable,
         result,
       });
+      if (plainGapStep !== undefined) target.plain_gap_step = plainGapStep;
+      if ((titleChanged || activityChanged) && plainGapStep === undefined) {
+        delete target.plain_gap_step;
+      }
 
       if (subtaskState) {
         if (!SUBTASK_STATES.has(subtaskState)) {
@@ -766,6 +820,14 @@ export async function updateTask({
             summary: subtaskTransitionSummary(subtaskState, target),
           });
         }
+      }
+
+      if (
+        subtaskState !== undefined &&
+        subtaskState !== previousState
+      ) {
+        if (plainCurrentState === undefined) delete task.plain_current_state;
+        if (plainGap === undefined) delete task.plain_gap;
       }
 
       if (normalizedEvidence.length > 0) {
@@ -788,7 +850,13 @@ export async function updateTask({
         task.current_subtask = null;
       }
       target.updated_at = iso(now);
-    } else if (normalizedEvidence.length > 0 || hasSubtaskDetails) {
+    } else if (
+      normalizedEvidence.length > 0 ||
+      hasSubtaskDetails ||
+      subtaskTitle !== undefined ||
+      subtaskPlainTitle !== undefined ||
+      plainGapStep !== undefined
+    ) {
       throw new Error("--evidenceや詳細情報を追加するには--subtaskを指定してください");
     }
 
@@ -849,6 +917,19 @@ export async function updateTask({
     }
     if (plainTheme !== undefined) task.plain_theme = plainTheme;
     if (plainGoal !== undefined) task.plain_goal = plainGoal;
+    if (plainCurrentState !== undefined) {
+      if (plainCurrentState !== task.plain_current_state && plainGap === undefined) {
+        delete task.plain_gap;
+      }
+      task.plain_current_state = plainCurrentState;
+    }
+    if (plainTargetState !== undefined) {
+      if (plainTargetState !== task.plain_target_state && plainGap === undefined) {
+        delete task.plain_gap;
+      }
+      task.plain_target_state = plainTargetState;
+    }
+    if (plainGap !== undefined) task.plain_gap = plainGap;
     if (plainNote !== undefined) task.plain_progress_note = plainNote;
     if (plainNextAction !== undefined) task.plain_next_action = plainNextAction;
     if (plainStuckReason !== undefined || plainNeedsHuman !== undefined) {
