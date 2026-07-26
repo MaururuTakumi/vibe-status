@@ -57,6 +57,13 @@ const IMPORTANT_HISTORY_TYPES = new Set([
 const NOT_RECORDED = "まだ記録されていません";
 const NOT_CONFIRMED = "確認できません";
 const PLAIN_NOT_RECORDED = "平易な説明はまだ記録されていません";
+const REFRESH_INTERVAL_MS = 10_000;
+const REFRESH_INTERVAL_SECONDS = REFRESH_INTERVAL_MS / 1_000;
+const REFRESH_EXPLANATION =
+  `この画面は${REFRESH_INTERVAL_SECONDS}秒ごとにローカル記録を確認します。` +
+  "進捗は、追跡中のAIがVibe Statusへ記録したときだけ変わります。" +
+  "AIや会話へ常時接続せず、会話・コード・端末を自動監視しません。" +
+  "別端末とは同期しません。";
 
 function element(tag, options = {}, children = []) {
   const node = document.createElement(tag);
@@ -1131,12 +1138,12 @@ async function refresh() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     state.data = await response.json();
     errorBanner.hidden = true;
-    document.querySelector("#connection-label").textContent = "接続中";
+    document.querySelector("#connection-label").textContent = "ローカル記録を取得済み";
     render();
   } catch (error) {
     errorBanner.textContent = `状態を取得できません: ${error.message}`;
     errorBanner.hidden = false;
-    document.querySelector("#connection-label").textContent = "接続エラー";
+    document.querySelector("#connection-label").textContent = "ローカル記録の取得エラー";
   }
 }
 
@@ -1152,5 +1159,6 @@ const hashProject = hashParams.get("project");
 const hashTask = hashParams.get("task");
 if (hashProject) state.selectedProjectId = hashProject;
 if (hashTask) state.selectedTaskId = hashTask;
+document.querySelector("#refresh-explanation").textContent = REFRESH_EXPLANATION;
 await refresh();
-setInterval(refresh, 10_000);
+setInterval(refresh, REFRESH_INTERVAL_MS);
