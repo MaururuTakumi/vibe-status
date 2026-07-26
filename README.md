@@ -2,12 +2,14 @@
 
 **See what your AI agent is doing, where it is stuck, and what happens next.**
 
-Vibe Statusは、複数プロジェクトで動くCodexなどのAIエージェントが
+Vibe Statusは、複数プロジェクトで動くCodexやClaude CodeなどのAIエージェントが
 「いま何をしているか」を1画面で確認するための、ローカルファーストな
 ダッシュボードです。
 
-各プロジェクトで `$vibe-status` を呼ぶと、Codex自身がサブタスク、
+各プロジェクトでSkillを呼ぶと、AIエージェント自身がサブタスク、
 進捗、スタック、次の行動、GitHub Issueを人間が読めるYAMLへ記録します。
+
+このリポジトリはPublicで公開されるMITライセンスのソフトウェアです。
 
 ## 特徴
 
@@ -17,16 +19,20 @@ Vibe Statusは、複数プロジェクトで動くCodexなどのAIエージェ�
 - 完了にはテストや変更ファイルなどのevidenceが必要
 - YAML更新はロックとatomic renameで保護
 - Webサーバーは読み取り専用で`127.0.0.1`だけに公開
-- プロジェクト情報と進捗データはMac内に保存
+- プロジェクト情報と進捗データはローカル端末内に保存
 
 ## インストール
 
 必要環境:
 
+- macOSまたはLinuxのPOSIX互換shell
 - Node.js 20以上
 - Python 3.10以上
-- Codex Desktop
+- Codex Desktop または Claude Code
 - GitHub Issue連携を使う場合のみ、認証済みの`gh` CLI
+
+Windows native環境は未検証です。WindowsではWSLなど、上記のPOSIX環境での
+利用を推奨します。
 
 ```bash
 git clone https://github.com/MaururuTakumi/vibe-status.git
@@ -37,7 +43,7 @@ cd vibe-status
 `./install.sh`は次を自動で行います。
 
 1. Node.jsとPythonのバージョン確認
-2. 依存関係とCodex Skillのインストール
+2. 依存関係とCodex/Claude Code Skillのインストール
 3. GitHub Issue連携を使う場合だけ、`gh`ログインを案内
 4. ローカルダッシュボードの起動とブラウザ表示
 5. Codexで入力する次のコマンドを表示
@@ -45,8 +51,17 @@ cd vibe-status
 GitHubログインは任意です。スキップしてもローカルダッシュボードと
 進捗追跡はそのまま使えます。OSS版にChatGPTログインは必要ありません。
 
-初回インストール後、Codex DesktopでSkillが候補に出ない場合は
-Codexを一度再起動してください。
+インストーラーはCodexとClaude Codeの両方へSkillを配置します。初回
+インストール後は、Codex Desktopを再起動するか、Claude Codeで新しい
+sessionを開始してください。
+
+別の端末でも、リポジトリを新規cloneして同じ`./install.sh`を実行すれば
+利用できます。既存のcloneを更新する場合は、次を実行してください。
+
+```bash
+git pull --ff-only
+./install.sh
+```
 
 CIやブラウザを開きたくない環境では次のように実行できます。
 
@@ -64,15 +79,26 @@ CIやブラウザを開きたくない環境では次のように実行できま
 
 ## 使い方
 
-任意のプロジェクトをCodexで開き、次のように呼び出します。
+任意のプロジェクトをCodex DesktopまたはClaude Codeで開き、次のように
+呼び出します。
 
 ```text
+# Codex Desktop
 $vibe-status このプロジェクトの作業を追跡して
+
+# Claude Code
+/vibe-status このプロジェクトの作業を追跡して
 ```
 
-`$vibe-status`だけなら、現在のプロジェクトを登録してダッシュボードを
-開きます。複数プロジェクトで同じ操作をすると、すべてが同じ画面へ
-集約されます。
+引数なしで呼ぶ場合も、Codexでは`$vibe-status`、Claude Codeでは
+`/vibe-status`です。現在のプロジェクトを登録してダッシュボードを開きます。
+複数プロジェクトで同じ操作をすると、すべてが同じ画面へ集約されます。
+同じローカル端末上のCodexとClaude Codeは同じローカルデータを共有します。
+端末間の状態同期やhosted syncは、まだ提供していません。
+
+Claude Codeをsafe modeで使っている場合や`--disable-slash-commands`を指定
+している場合は、slash commandが利用できません。通常のsessionで起動し、
+slash commandを有効にしてから`/vibe-status`を呼んでください。
 
 Skillを使わずCLIから操作することもできます。
 
@@ -94,8 +120,14 @@ node ./bin/asd.js serve
 ダッシュボードは
 [http://127.0.0.1:7787](http://127.0.0.1:7787)
 で開きます。登録プロジェクトがまだない場合は、最初に実行する
-`$vibe-status`コマンドが画面上に表示されます。画面は10秒ごとに
+`$vibe-status`コマンドが画面上に表示されます。画面は最大10秒で
 状態を読み直します。
+Skillの`stop`は、ローカルサーバーのhealth応答に含まれるサービス識別子と
+プロセスIDが保存済みPIDと一致した場合にだけ、そのプロセスを停止します。
+本人確認できないサーバーにはシグナルを送りません。旧バージョンの
+`{status: "ok"}`だけのhealth応答は到達可能と判断して重複起動を避けますが、
+未検証として表示し、PIDファイルは変更しません。新バージョンのサーバーを
+再利用する場合は、確認できたプロセスIDでPIDファイルを補修します。
 
 ## 保存場所
 
@@ -114,8 +146,31 @@ node ./bin/asd.js serve
 ~/.codex/agent-dashboard/projects.yaml
 ```
 
+Claude Codeだけを使う場合でも、既定の共通レジストリは
+`~/.codex/agent-dashboard`です。`ASD_HOME`を設定すると保存場所を変更できます。
+
 Gitリポジトリでは、`asd init`がローカルのGit excludeへ
 `.agent-status/`を追加します。追跡対象の`.gitignore`は変更しません。
+
+## アンインストールとバックアップ
+
+インストーラーが既存Skillを更新する際は、次の場所へ日時つきで退避します。
+
+```text
+${XDG_CACHE_HOME:-$HOME/.cache}/vibe-status/skill-backups/codex/
+${XDG_CACHE_HOME:-$HOME/.cache}/vibe-status/skill-backups/claude/
+```
+
+Skillを削除するには、必要なバックアップを確認してから以下を実行します。
+
+```bash
+rm -rf "${CODEX_HOME:-$HOME/.codex}/skills/vibe-status"
+rm -rf "${CLAUDE_HOME:-$HOME/.claude}/skills/vibe-status"
+```
+
+ダッシュボードの状態を残す場合は、削除前に各プロジェクトの
+`.agent-status/`と、共通レジストリ（既定では`~/.codex/agent-dashboard/`）を
+バックアップしてください。
 
 ## プライバシー
 

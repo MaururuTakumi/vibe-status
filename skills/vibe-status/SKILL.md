@@ -1,6 +1,6 @@
 ---
 name: vibe-status
-description: Start and maintain the local Vibe Status dashboard for long-running vibe-coding work across multiple projects. Use when the user invokes $vibe-status, asks to open the AI work-status dashboard, wants current task progress tracked, or needs Codex to record task transitions, blockers, decisions, handoffs, evidence, and GitHub Issue context.
+description: Start and maintain the local Vibe Status dashboard for long-running vibe-coding work across multiple projects. Use when the user invokes Codex `$vibe-status` or Claude Code `/vibe-status`, asks to open the AI work-status dashboard, wants current task progress tracked, or needs an agent to record task transitions, blockers, decisions, handoffs, evidence, and GitHub Issue context.
 ---
 
 # Vibe Status
@@ -21,16 +21,26 @@ with `gh auth login`. ChatGPT login is not required for the OSS workflow.
 After installation, the default dashboard is local at
 `http://127.0.0.1:7787/`. Tell the user to invoke
 `$vibe-status このプロジェクトの作業を追跡して` from each Codex project they
-want to add.
+want to add. Invoke this Skill as `$vibe-status` in Codex or `/vibe-status` in
+Claude Code. When a non-default port was selected during installation, use the
+local URL returned by the launcher instead of assuming port 7787.
 
 ## Start
 
 Run once from the current project:
 
 ```bash
-python3 ~/.codex/skills/vibe-status/scripts/vibe_status.py start \
+vibe_status_launcher="__VIBE_STATUS_LAUNCHER__"
+if [ "$vibe_status_launcher" = "__VIBE_STATUS_""LAUNCHER__" ]; then
+  vibe_status_launcher="$PWD/skills/vibe-status/scripts/vibe_status.py"
+fi
+python3 "$vibe_status_launcher" start \
   --project "$PWD"
 ```
+
+The installer replaces the launcher placeholder with this agent's own Skill
+path. The fallback supports running this source Skill directly from the
+repository checkout root.
 
 Read the returned JSON. Open `launch_url`. Preserve `dashboard_root` for later
 CLI updates. If the user only asked to open the dashboard, stop after it is
@@ -44,10 +54,21 @@ unavailable. The same port must be used for later `status` and `stop` calls.
 When the invocation includes work to track:
 
 1. Derive a short technical title, a plain-language title, one large theme,
-   and two to eight verifiable subtasks.
-2. If the user named a GitHub Issue, pass its exact number,
+   and two to eight verifiable subtasks. Use concrete artifact names in each
+   `plain_title`, `activity`, and `deliverable`; avoid vague labels such as
+   "implementation" or "investigation".
+2. Derive `goal` (what becomes possible once this is done), `why_now` (why
+   this is needed right now), and `user_impact` (what changes for people
+   using the result), each as one plain Japanese sentence from the request. Write
+   them as short, honest assumptions rather than confirmed facts when
+   inferred; only ask the user when a goal-changing detail is genuinely
+   unclear.
+   Also derive `plain_theme` and `plain_goal` for the dashboard's first
+   reading layer. These must explain the work's meaning, not repeat an
+   internal identifier.
+3. If the user named a GitHub Issue, pass its exact number,
    `OWNER/REPO#NUMBER`, or URL to `--issue`. Do not guess an Issue.
-3. Start one task using the `dashboard_root` returned by the start command:
+4. Start one task using the `dashboard_root` returned by the start command:
 
 ```bash
 node "<dashboard_root>/bin/asd.js" start \
@@ -55,32 +76,132 @@ node "<dashboard_root>/bin/asd.js" start \
   --title "<technical title>" \
   --plain-title "<plain-language title>" \
   --theme "<feature or workstream>" \
+  --plain-theme "<reader-facing work theme>" \
+  --goal "<plain Japanese goal>" \
+  --plain-goal "<reader-facing outcome>" \
+  --why-now "<plain Japanese reason>" \
+  --user-impact "<plain Japanese impact>" \
   --subtask "<technical step>|<plain-language step>"
 ```
 
 Repeat `--subtask` for each step. Preserve the returned task ID.
 
+## Break down work when useful
+
+Keep the flat top-level subtasks readable. Add child subtasks only when one
+piece of work has split into at least two independently verifiable pieces.
+Hierarchy may be as deep as the work requires within the CLI limit, but prefer
+two to four readable levels.
+
+```bash
+node "<dashboard_root>/bin/asd.js" add-subtask TASK_ID \
+  --parent s1 \
+  --title "src/model.js hierarchy validation" \
+  --plain-title "src/model.jsの階層検証を追加" \
+  --purpose "壊れた親参照を安全に拒否する" \
+  --activity "親・循環・深さ・件数の書き込み検証を実装" \
+  --technical-area "local YAML model" \
+  --technology "Node.js" \
+  --deliverable "src/model.js"
+```
+
+Record technologies only when repository files, configuration, or direct
+evidence confirm they were actually used. Technology, activity, deliverable,
+and result fields are AI reports; do not present them as independent
+verification.
+
 ## Update protocol
 
-Use the same CLI and task ID at these events:
+Use the same CLI and task ID at these events. At each one, also pass
+`--event-type`, `--event-summary`, and `--event-actor` describing what
+changed; add `--event-reason` and `--event-impact` for decisions. For
+`decision_made`, `decision_requested`, `blocked`, `handoff`, and `completed`,
+also record these three reader-facing fields in plain Japanese in principle:
+
+- `--event-plain-summary`: what was decided, requested, blocked, handed off,
+  or completed.
+- `--event-plain-reason`: what risk, failure, confusion, or wasted work this
+  prevents.
+- `--event-plain-impact`: who will see what concrete change.
+
+These are not terminology substitutions for the technical fields. State the
+consequence in terms a non-engineer can act on: what this prevents and who
+experiences a change. Label them as AI records, not independent verification.
+If the meaning is unclear, do not guess or overstate it; omit the uncertain
+plain fields so the dashboard explicitly shows that the explanation has not
+yet been recorded.
+
+Keep the task-level first reading layer current with `--plain-theme`,
+`--plain-goal`, `--plain-note`, `--plain-next`, `--plain-stuck-reason`, and
+`--plain-needs-human`. These flags supplement their technical counterparts;
+they never replace `theme`, `goal`, `note`, `next`, `stuck-reason`, or
+`needs-human`. Write meaning and user impact, not field names, code symbols,
+snake_case tokens such as `needs_human`, or opaque internal IDs. A hyphenated
+ordinary phrase is acceptable when it is genuinely reader-facing. If you
+cannot explain the meaning without guessing, omit the plain field and leave
+the dashboard's not-recorded message visible.
+
+When a technical `--note`, `--next`, `--stuck-reason`, or `--needs-human`
+value changes, its corresponding plain explanation becomes stale and the
+dashboard returns it to "not recorded" unless the matching plain flag is
+included in the same update. Therefore, whenever the meaning changes, update
+the technical and plain values together. An idempotent retry with the same
+technical value keeps the existing plain explanation.
+
+Reuse the same `--event-id` when retrying an identical update so it is not
+recorded twice. You do not need to track a five-minute window yourself — the
+dashboard suppresses duplicate events with the same type/summary/actor sent
+close together.
 
 - Start a subtask: `update TASK_ID --subtask sN --state doing`.
-- Finish a subtask: set `done` and add `--evidence type:reference`.
-- Become blocked: set `--lifecycle stuck --stuck-reason ...`.
+- Finish a detailed or child subtask: set a concrete `--result` describing
+  the observed outcome and add at least one direct `--evidence type:reference`
+  in the same update before setting `done`, for example:
+  `update TASK_ID --subtask s1-c1 --result "model tests pass"
+  --state done --evidence test:"npm test hierarchy"`.
+- Become blocked: set `--lifecycle stuck --stuck-reason ...` and add
+  `--plain-stuck-reason "<what is preventing progress in reader-facing terms>"`.
 - Need a decision: set `--lifecycle waiting_human --stuck-reason ...` and
-  `--needs-human ...`.
+  `--needs-human ...`; add `--plain-needs-human "<the choice a person needs
+  to make>"`.
 - Resume: set `--lifecycle active`, the current subtask to `doing`, and update
-  `--note` and `--next`.
-- Hand off or end the session: update `--note` and `--next`.
-- Finish: verify every subtask has evidence, then run `done TASK_ID`.
+  `--note` and `--next`, plus their reader-facing `--plain-note` and
+  `--plain-next` values.
+- Record a decision: `update TASK_ID --event-type decision_made
+  --event-summary "<what was decided>" --event-actor "<who decided>"
+  --event-reason "<technical reason>" --event-impact "<technical effect>"
+  --event-plain-summary "<what was decided in reader-facing terms>"
+  --event-plain-reason "<what this prevents>"
+  --event-plain-impact "<who experiences what change>"`.
+- Hand off or end the session: update `--note`, `--next`, and
+  `--event-type handoff --event-summary "<what the next agent needs>"`.
+- Finish: ensure every subtask has evidence, then run `done TASK_ID`.
+
+To add missing reader-facing context to one older event without changing its
+technical record, use its existing ID:
+
+```bash
+node "<dashboard_root>/bin/asd.js" enrich-history TASK_ID \
+  --project "$PWD" \
+  --event-id "<existing event ID>" \
+  --event-plain-summary "<what was decided>" \
+  --event-plain-reason "<what this prevents>" \
+  --event-plain-impact "<who experiences what change>"
+```
+
+This command only fills missing plain fields. Repeating the same values is a
+no-op; trying to replace an existing value is a conflict.
 
 Do not invent completion percentages. The dashboard derives progress from
-completed subtasks. Do not mark work complete without local evidence.
+completed subtasks. A `done` state and legacy `type:reference` evidence mean
+the agent reported the work complete; they do not mean the result was
+independently verified. Do not mark work complete without local evidence.
 
 ## Boundaries
 
 - Never upload `.agent-status/` data to a hosted launcher.
 - Never write secrets, credentials, patient data, private keys, raw logs, or
-  unnecessary personal information into status YAML.
+  unnecessary personal information into status YAML. Do not record hidden
+  thought process or chain-of-thought.
 - Do not modify tracked `.gitignore`; the CLI uses the local Git exclude file.
 - Reuse a healthy local server instead of starting duplicates.

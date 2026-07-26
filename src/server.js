@@ -39,7 +39,11 @@ export function createDashboardServer({
 
       const url = new URL(request.url, "http://127.0.0.1");
       if (url.pathname === "/api/health") {
-        sendJson(response, 200, { status: "ok" });
+        sendJson(response, 200, {
+          status: "ok",
+          service: "vibe-status",
+          pid: process.pid,
+        });
         return;
       }
       if (url.pathname === "/api/state") {

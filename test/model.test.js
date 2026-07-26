@@ -190,6 +190,14 @@ test("read-onlyサーバーが状態APIと画面を返し、POSTを拒否する"
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const port = server.address().port;
 
+  const healthResponse = await fetch(`http://127.0.0.1:${port}/api/health`);
+  assert.equal(healthResponse.status, 200);
+  assert.deepEqual(await healthResponse.json(), {
+    status: "ok",
+    service: "vibe-status",
+    pid: process.pid,
+  });
+
   const stateResponse = await fetch(`http://127.0.0.1:${port}/api/state`);
   assert.equal(stateResponse.status, 200);
   const state = await stateResponse.json();
