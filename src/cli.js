@@ -6,7 +6,9 @@ import {
 } from "./config.js";
 import { resolveGithubIssue } from "./github.js";
 import {
+  addSubtask,
   completeTask,
+  enrichHistoryEvent,
   initProject,
   loadDashboardState,
   startTask,
@@ -88,10 +90,29 @@ export function helpText() {
   asd init [--project PATH] [--name NAME]
   asd start --title TITLE --subtask "作業名|平易な説明" [--subtask ...]
             [--theme THEME] [--issue OWNER/REPO#123] [--project PATH]
+            [--goal TEXT] [--why-now TEXT] [--user-impact TEXT]
+            [--plain-theme TEXT] [--plain-goal TEXT]
+  asd add-subtask TASK_ID --title TITLE --plain-title TEXT [--parent ID]
+            [--id ID] [--purpose TEXT] [--activity TEXT]
+            [--technical-area TEXT] [--technology NAME] [--deliverable TEXT]
+            [--result TEXT] [--state todo|doing|done|skipped]
+            [--evidence TYPE:REF] [--project PATH] [--claim]
   asd update TASK_ID [--subtask s1 --state todo|doing|done|skipped]
             [--evidence TYPE:REF] [--note TEXT] [--next TEXT]
+            [--purpose TEXT] [--activity TEXT] [--technical-area TEXT]
+            [--technology NAME] [--deliverable TEXT] [--result TEXT]
             [--lifecycle active|stuck|waiting_human|abandoned]
             [--stuck-reason TEXT] [--needs-human TEXT] [--claim]
+            [--plain-theme TEXT] [--plain-goal TEXT] [--plain-note TEXT]
+            [--plain-next TEXT] [--plain-stuck-reason TEXT]
+            [--plain-needs-human TEXT]
+            [--event-id ID] [--event-type TYPE] [--event-summary TEXT]
+            [--event-actor NAME] [--event-reason TEXT] [--event-impact TEXT]
+            [--event-plain-summary TEXT] [--event-plain-reason TEXT]
+            [--event-plain-impact TEXT]
+  asd enrich-history TASK_ID --event-id ID
+            [--event-plain-summary TEXT] [--event-plain-reason TEXT]
+            [--event-plain-impact TEXT] [--project PATH]
   asd done TASK_ID [--project PATH]
   asd list [--json]
   asd validate [--project PATH]
@@ -151,21 +172,67 @@ export async function runCli(argv = process.argv.slice(2)) {
 
   if (command === "start") {
     let issue = null;
+    let issueLookup = null;
     if (flags.issue) {
-      issue = await resolveGithubIssue(projectPath(flags), flags.issue);
+      try {
+        issue = await resolveGithubIssue(projectPath(flags), flags.issue);
+      } catch {
+        process.stderr.write(
+          "警告: GitHub Issueを取得できませんでした。issue参照なしで続行します。\n",
+        );
+        issueLookup = {
+          status: "unknown",
+          reference: flags.issue,
+          checked_at: new Date().toISOString(),
+        };
+      }
     }
     const task = await startTask({
       projectPath: projectPath(flags),
       title: flags.title,
       plainTitle: flags["plain-title"],
       theme: flags.theme || "default",
+      plainTheme: flags["plain-theme"],
       issue,
+      issueLookup,
+      goal: flags.goal,
+      plainGoal: flags["plain-goal"],
+      whyNow: flags["why-now"],
+      userImpact: flags["user-impact"],
       subtasks: parseSubtasks(flags.subtask),
       agent: flags.agent || "codex",
       session: flags.session || process.env.ASD_SESSION_ID || null,
       home,
     });
     print(flags.json ? task : `開始しました: ${task.id}`, flags.json);
+    return;
+  }
+
+  if (command === "add-subtask") {
+    const taskId = positional[0];
+    if (!taskId) throw new Error("TASK_IDが必要です");
+    const task = await addSubtask({
+      projectPath: projectPath(flags),
+      taskId,
+      parentId: flags.parent,
+      id: flags.id,
+      title: flags.title,
+      plainTitle: flags["plain-title"],
+      purpose: flags.purpose,
+      activity: flags.activity,
+      technicalArea: flags["technical-area"],
+      technologies: flags.technology === undefined
+        ? undefined
+        : arrayFlag(flags.technology),
+      deliverable: flags.deliverable,
+      result: flags.result,
+      state: flags.state || "todo",
+      evidence: arrayFlag(flags.evidence),
+      agent: flags.agent,
+      session: flags.session || process.env.ASD_SESSION_ID,
+      claim: Boolean(flags.claim),
+    });
+    print(flags.json ? task : `追加しました: ${task.id} / ${task.subtasks.at(-1).id}`, flags.json);
     return;
   }
 
@@ -180,14 +247,54 @@ export async function runCli(argv = process.argv.slice(2)) {
       evidence: arrayFlag(flags.evidence),
       note: flags.note,
       nextAction: flags.next,
+      plainTheme: flags["plain-theme"],
+      plainGoal: flags["plain-goal"],
+      plainNote: flags["plain-note"],
+      plainNextAction: flags["plain-next"],
       lifecycle: flags.lifecycle,
       stuckReason: flags["stuck-reason"],
       needsHuman: flags["needs-human"],
+      plainStuckReason: flags["plain-stuck-reason"],
+      plainNeedsHuman: flags["plain-needs-human"],
       agent: flags.agent,
       session: flags.session || process.env.ASD_SESSION_ID,
       claim: Boolean(flags.claim),
+      eventId: flags["event-id"],
+      eventType: flags["event-type"],
+      eventSummary: flags["event-summary"],
+      eventActor: flags["event-actor"],
+      eventReason: flags["event-reason"],
+      eventImpact: flags["event-impact"],
+      eventPlainSummary: flags["event-plain-summary"],
+      eventPlainReason: flags["event-plain-reason"],
+      eventPlainImpact: flags["event-plain-impact"],
+      purpose: flags.purpose,
+      activity: flags.activity,
+      technicalArea: flags["technical-area"],
+      technologies: flags.technology === undefined
+        ? undefined
+        : arrayFlag(flags.technology),
+      deliverable: flags.deliverable,
+      result: flags.result,
     });
     print(flags.json ? task : `更新しました: ${task.id} (revision ${task.revision})`, flags.json);
+    return;
+  }
+
+  if (command === "enrich-history") {
+    const taskId = positional[0];
+    if (!taskId) throw new Error("TASK_IDが必要です");
+    const task = await enrichHistoryEvent({
+      projectPath: projectPath(flags),
+      taskId,
+      eventId: flags["event-id"],
+      eventPlainSummary: flags["event-plain-summary"],
+      eventPlainReason: flags["event-plain-reason"],
+      eventPlainImpact: flags["event-plain-impact"],
+      agent: flags.agent,
+      session: flags.session || process.env.ASD_SESSION_ID,
+    });
+    print(flags.json ? task : `履歴を補完しました: ${task.id} (revision ${task.revision})`, flags.json);
     return;
   }
 
