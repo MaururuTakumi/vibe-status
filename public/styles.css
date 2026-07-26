@@ -22,7 +22,6 @@ body {
   margin: 0;
   min-width: 760px;
   min-height: 100vh;
-  overflow-x: hidden;
   background:
     radial-gradient(circle at 78% -20%, rgba(111, 182, 255, 0.12), transparent 34%),
     var(--bg);
@@ -44,6 +43,7 @@ button {
 .app-shell {
   display: grid;
   grid-template-columns: 256px minmax(0, 1fr);
+  min-width: 0;
   min-height: 100vh;
 }
 
@@ -156,8 +156,14 @@ button {
   font-size: 12px;
 }
 
+.local-record-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .status-dot,
 .current-dot {
+  flex: 0 0 auto;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -167,8 +173,20 @@ button {
 
 .main {
   width: 100%;
-  max-width: 1260px;
-  padding: 36px 42px 64px;
+  min-width: 0;
+  padding-block: 36px 64px;
+  padding-inline: clamp(24px, 2.25vw, 42px);
+  container: main / inline-size;
+}
+
+#content,
+.overview-section,
+.task-grid,
+.project-grid,
+.task-card,
+.project-card,
+.project-header-card {
+  min-width: 0;
 }
 
 .topbar,
@@ -182,6 +200,27 @@ button {
 
 .topbar {
   margin-bottom: 30px;
+}
+
+.topbar > *,
+.section-heading > *,
+.project-header-card > *,
+.card-heading > *,
+.project-card-top > *,
+.current-work > * {
+  min-width: 0;
+}
+
+.refresh-explanation {
+  margin: -14px 0 30px;
+  padding: 12px 14px;
+  border: 1px solid rgba(111, 182, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(111, 182, 255, 0.055);
+  color: #b8c2cf;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 
 .eyebrow {
@@ -214,6 +253,18 @@ h2 {
 h3 {
   margin-bottom: 4px;
   font-size: 16px;
+}
+
+h1,
+h2,
+h3,
+.project-path,
+.technical-title,
+.progress-note,
+.next-action,
+.current-work strong,
+.card-footer span {
+  overflow-wrap: anywhere;
 }
 
 .updated-label,
@@ -250,7 +301,8 @@ h3 {
 }
 
 .task-grid-single {
-  grid-template-columns: minmax(0, 850px);
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .task-card,
@@ -1243,6 +1295,21 @@ h3 {
   margin-top: 18px;
 }
 
+@container main (min-width: 1320px) {
+  .task-grid:not(.task-grid-single),
+  .project-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container main (max-width: 800px) {
+  .task-grid,
+  .project-grid,
+  .state-transition-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 920px) {
   body {
     min-width: 0;
@@ -1254,11 +1321,6 @@ h3 {
 
   .main {
     padding: 28px 24px 48px;
-  }
-
-  .task-grid,
-  .project-grid {
-    grid-template-columns: 1fr;
   }
 
   .onboarding-card {
@@ -1314,7 +1376,6 @@ h3 {
   }
 
   .main {
-    max-width: none;
     padding: 24px 14px 48px;
   }
 
@@ -1332,6 +1393,11 @@ h3 {
 
   .updated-label {
     padding-top: 0;
+  }
+
+  .refresh-explanation {
+    margin-top: -10px;
+    margin-bottom: 24px;
   }
 
   .overview-section {
@@ -1354,9 +1420,6 @@ h3 {
     min-width: 0;
   }
 
-  .state-transition-flow {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 360px) {

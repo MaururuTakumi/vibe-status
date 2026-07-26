@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Added container-query layouts with three, two, or one column based on the
+  available main width, plus full-width task detail views.
+- Clarified that the UI polls same-device local records every 10 seconds after
+  the tracking AI writes progress; it does not auto-monitor or sync devices.
+- Updated Codex and Claude Code Skill guidance for accurate status tracking.
+- Added responsive and local-polling regression tests.
+
 ## 0.3.0
 
 - Added a reader-first UI for the current state, target state, remaining gap,

@@ -49,6 +49,21 @@ visible.
 Use `--port PORT` or `VIBE_STATUS_PORT` only when the default port is
 unavailable. The same port must be used for later `status` and `stop` calls.
 
+## How status reaches the dashboard
+
+Installing this Skill or opening the dashboard does not continuously monitor
+the conversation, code, or terminal. Status changes only when an AI that is
+actively tracking the task runs `asd start`, `update`, `add-subtask`, or
+`done`, which saves the change to local records on the same device. The
+dashboard normally reads those local records again every 10 seconds.
+
+Do not promise that every change appears within 10 seconds. A sleeping,
+backgrounded, stopped, or errored AI may not have written a new record, and a
+stopped server or failed read cannot refresh the screen. There is no
+cross-device synchronization. A separate session that did not invoke this
+Skill does not automatically continue tracking an earlier session; invoke the
+Skill there and resume the existing task before recording further updates.
+
 ## Track the current task
 
 When the invocation includes work to track:
