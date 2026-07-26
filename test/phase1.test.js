@@ -6,6 +6,7 @@ import test from "node:test";
 import YAML from "yaml";
 import { writeTextAtomic } from "../src/store.js";
 import {
+  addSubtask,
   appendHistoryEvent,
   completeTask,
   enrichHistoryEvent,
@@ -134,6 +135,81 @@ test("task-level plain fieldsはschema v1のまま保存され、内部snake_cas
     }),
     [],
   );
+});
+
+test("state gap fieldsは任意のschema v1拡張で、差分には現在と目標の両方が必要", async (t) => {
+  const data = await fixture();
+  t.after(() => fs.rm(data.root, { recursive: true, force: true }));
+  const task = await startTask({
+    projectPath: data.projectA,
+    home: data.home,
+    title: "State transition",
+    plainCurrentState: "画面を更新しないと変化を確認できない",
+    plainTargetState: "画面を開いたまま変化を確認できる",
+    plainGap: "変更を画面へ届ける仕組みが不足している",
+    subtasks: [{ title: "work", plain_gap_step: "届ける情報を決める" }],
+  });
+  assert.equal(task.schema_version, 1);
+  assert.equal(task.subtasks[0].plain_gap_step, "届ける情報を決める");
+  assert.equal(task.plain_next_action, "work。これで、届ける情報を決める");
+  const { plain_current_state, plain_target_state, plain_gap, ...legacy } = task;
+  assert.deepEqual(validateTaskData(legacy), []);
+  assert.match(
+    validateTaskData({ ...task, plain_gap: "needs_humanを追加する" }).join("\n"),
+    /内部識別子/,
+  );
+  assert.match(
+    validateTaskData({ ...task, plain_current_state: undefined, plain_gap: "不足" }).join("\n"),
+    /plain_current_state/,
+  );
+  assert.match(
+    validateTaskData({ ...task, subtasks: [{ ...task.subtasks[0], plain_gap_step: " " }] }).join("\n"),
+    /plain_gap_step/,
+  );
+});
+
+test("subtask変更はstate gapを失効し、同時更新と同値retryは保持する", async (t) => {
+  const data = await fixture();
+  t.after(() => fs.rm(data.root, { recursive: true, force: true }));
+  const task = await startTask({
+    projectPath: data.projectA,
+    home: data.home,
+    title: "State stale rules",
+    plainCurrentState: "着手前である",
+    plainTargetState: "利用者が確認できる",
+    plainGap: "実装が不足している",
+    subtasks: [
+      { title: "first", activity: "first activity", plain_gap_step: "最初の不足を埋める" },
+      { title: "second", activity: "second activity", plain_gap_step: "次の不足を埋める" },
+    ],
+  });
+  const changed = await updateTask({
+    projectPath: data.projectA, taskId: task.id, subtaskId: "s2", subtaskState: "doing",
+  });
+  assert.equal(changed.plain_current_state, undefined);
+  assert.equal(changed.plain_gap, undefined);
+  const restored = await updateTask({
+    projectPath: data.projectA, taskId: task.id, subtaskId: "s2", subtaskState: "doing",
+    plainCurrentState: "最初の作業を進めている", plainGap: "表示確認が不足している",
+  });
+  assert.equal(restored.plain_current_state, "最初の作業を進めている");
+  assert.equal(restored.plain_gap, "表示確認が不足している");
+  const retry = await updateTask({
+    projectPath: data.projectA, taskId: task.id, subtaskId: "s2", subtaskState: "doing",
+  });
+  assert.equal(retry.plain_current_state, "最初の作業を進めている");
+  assert.equal(retry.plain_gap, "表示確認が不足している");
+  const activityChanged = await updateTask({
+    projectPath: data.projectA, taskId: task.id, subtaskId: "s2", activity: "changed activity",
+  });
+  assert.equal(activityChanged.subtasks.find((item) => item.id === "s2").plain_gap_step, undefined);
+  const added = await addSubtask({
+    projectPath: data.projectA, taskId: task.id, title: "second", plainTitle: "二つ目の作業",
+    plainGapStep: "残りを分ける",
+  });
+  assert.equal(added.plain_current_state, undefined);
+  assert.equal(added.plain_gap, undefined);
+  assert.equal(added.plain_target_state, "利用者が確認できる");
 });
 
 // --- History: required keys, idempotency, conflict, dedupe boundary, cap --
@@ -991,6 +1067,49 @@ test("CLIはtask-level plain flagsをstart/updateへ渡す", async (t) => {
   );
 });
 
+test("CLIはstate gap flagsと順序対応するsubtask gap stepを渡す", async (t) => {
+  const data = await fixture();
+  t.after(() => fs.rm(data.root, { recursive: true, force: true }));
+  const previousHome = process.env.ASD_HOME;
+  process.env.ASD_HOME = data.home;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.ASD_HOME;
+    else process.env.ASD_HOME = previousHome;
+  });
+  const { stdout } = await captureStdio(() => runCli([
+    "start", "--project", data.projectA, "--title", "CLI state gap",
+    "--plain-current-state", "現在は手動更新が必要", "--plain-target-state", "自動で変化が見える",
+    "--plain-gap", "通知の処理がない", "--subtask", "model|形式を決める",
+    "--subtask-gap-step", "必要な情報を決める", "--subtask", "ui|画面に出す",
+    "--subtask-gap-step", "情報を表示する", "--json",
+  ]));
+  const task = JSON.parse(stdout);
+  assert.equal(task.plain_gap, "通知の処理がない");
+  assert.deepEqual(task.subtasks.map((item) => item.plain_gap_step), ["必要な情報を決める", "情報を表示する"]);
+  const { stdout: updateStdout } = await captureStdio(() => runCli([
+    "update", task.id, "--project", data.projectA, "--subtask", "s1",
+    "--plain-current-state", "情報の形式を決めている",
+    "--plain-target-state", "自動で変化が見える",
+    "--plain-gap", "画面への表示がまだ必要",
+    "--plain-gap-step", "表示に必要な情報が決まる", "--json",
+  ]));
+  const updated = JSON.parse(updateStdout);
+  assert.equal(updated.plain_current_state, "情報の形式を決めている");
+  assert.equal(updated.plain_target_state, "自動で変化が見える");
+  assert.equal(updated.plain_gap, "画面への表示がまだ必要");
+  assert.equal(updated.subtasks.find((item) => item.id === "s1").plain_gap_step, "表示に必要な情報が決まる");
+  const { stdout: addStdout } = await captureStdio(() => runCli([
+    "add-subtask", task.id, "--project", data.projectA, "--title", "verify",
+    "--plain-title", "表示を確認する", "--plain-gap-step", "正しく見えると確認する", "--json",
+  ]));
+  const added = JSON.parse(addStdout);
+  assert.equal(added.subtasks.find((item) => item.title === "verify").plain_gap_step, "正しく見えると確認する");
+  await assert.rejects(() => runCli([
+    "start", "--project", data.projectA, "--title", "Bad gap count", "--subtask", "only",
+    "--subtask-gap-step", "one", "--subtask-gap-step", "two",
+  ]), /同じ件数/);
+});
+
 test("CLIのasd updateは--event-*フラグをhistoryイベントへ渡す", async (t) => {
   const data = await fixture();
   t.after(() => fs.rm(data.root, { recursive: true, force: true }));
@@ -1184,8 +1303,9 @@ test("UIはcanonical observation/checkだけを昇格し、overviewからtaskを
   assert.match(appSource, /isValidTimestamp\(evidence\.checked_at\)/);
   assert.match(appSource, /function selectTask\(project, task\)/);
   assert.match(appSource, /selectedTaskId: null/);
-  assert.match(appSource, /task\.progress_note/);
-  assert.match(appSource, /なし（作業完了）/);
+  assert.match(appSource, /task\.plain_current_state/);
+  assert.match(appSource, /差分を埋めるプロセス（AIの作業計画）/);
+  assert.doesNotMatch(appSource, /currentStep\?\.plain_gap_step/);
   assert.match(styleSource, /@media \(max-width: 700px\)/);
   assert.match(styleSource, /\.app-shell\s*{\s*display: block;/);
   assert.match(styleSource, /\.sidebar\s*{[\s\S]*position: static;/);
@@ -1215,6 +1335,7 @@ test("UIの判断カードは平易文を先に示し、技術記録とopen stat
     appSource,
     /task\.lifecycle === "waiting_human" \|\| Boolean\(task\.stuck\?\.needs_human\)/,
   );
+  assert.match(appSource, /task\.stuck\?\.plain_reason/);
   assert.match(styleSource, /overflow-wrap: anywhere/);
   assert.match(styleSource, /min-width: 0/);
   assert.match(styleSource, /\.history-technical-toggle\s*{[\s\S]*min-height: 44px/);
@@ -1270,8 +1391,8 @@ test("UI V2は重要決定を後続進捗から独立保持し、task技術原�
   assert.match(catchupSource, /historySection\("重要な決定"/);
   assert.match(catchupSource, /historySection\("最近の動き"/);
   assert.ok(
-    catchupSource.indexOf('text: "人間の判断"') <
-      catchupSource.indexOf('text: "ゴール"'),
+    catchupSource.indexOf('stateTransitionBlock("現在の状況（AIの記録）"') <
+      catchupSource.indexOf('text: "人間の判断"'),
   );
   assert.match(appSource, /text: "背景と技術記録を開く"/);
   assert.match(appSource, /openTaskContextIds: new Set\(\)/);

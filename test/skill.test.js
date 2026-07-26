@@ -121,6 +121,14 @@ test("installerがCodexとClaude Codeへ独立したSkillを配置する", async
     assert.match(instructions, /--plain-next/);
     assert.match(instructions, /--plain-stuck-reason/);
     assert.match(instructions, /--plain-needs-human/);
+    assert.match(instructions, /--plain-current-state/);
+    assert.match(instructions, /--plain-target-state/);
+    assert.match(instructions, /--plain-gap/);
+    assert.match(instructions, /--subtask-gap-step/);
+    assert.match(instructions, /independent reviewer/);
+    assert.match(instructions, /AI self-checking is not evidence/);
+    assert.match(instructions, /next action and the part of the gap it closes/);
+    assert.match(instructions, /Do not infer that reason[\s\S]*from `current_subtask`/);
     assert.match(instructions, /enrich-history TASK_ID/);
     assert.match(instructions, /what this prevents/);
     assert.match(instructions, /do not guess or overstate/);

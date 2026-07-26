@@ -66,6 +66,13 @@ When the invocation includes work to track:
    Also derive `plain_theme` and `plain_goal` for the dashboard's first
    reading layer. These must explain the work's meaning, not repeat an
    internal identifier.
+   Also record the state transition in reader-facing Japanese as a rule:
+   `--plain-current-state` is the observable situation now,
+   `--plain-target-state` is the concrete state at completion, and
+   `--plain-gap` is the condition still missing between them. For every new
+   top-level `--subtask`, pass a matching `--subtask-gap-step` that says which
+   part of that difference the step closes. `--subtask-gap-step` repeats in
+   the same order as `--subtask` and must have the same count when used.
 3. If the user named a GitHub Issue, pass its exact number,
    `OWNER/REPO#NUMBER`, or URL to `--issue`. Do not guess an Issue.
 4. Start one task using the `dashboard_root` returned by the start command:
@@ -81,7 +88,11 @@ node "<dashboard_root>/bin/asd.js" start \
   --plain-goal "<reader-facing outcome>" \
   --why-now "<plain Japanese reason>" \
   --user-impact "<plain Japanese impact>" \
-  --subtask "<technical step>|<plain-language step>"
+  --plain-current-state "<observable situation now>" \
+  --plain-target-state "<concrete completed situation>" \
+  --plain-gap "<condition still missing>" \
+  --subtask "<technical step>|<plain-language step>" \
+  --subtask-gap-step "<which part of the gap this step closes>"
 ```
 
 Repeat `--subtask` for each step. Preserve the returned task ID.
@@ -140,6 +151,28 @@ snake_case tokens such as `needs_human`, or opaque internal IDs. A hyphenated
 ordinary phrase is acceptable when it is genuinely reader-facing. If you
 cannot explain the meaning without guessing, omit the plain field and leave
 the dashboard's not-recorded message visible.
+
+Keep `--plain-current-state`, `--plain-target-state`, and `--plain-gap`
+current too. These are the four reading elements together with the process:
+current situation, target situation, remaining gap, and the subtask process.
+They make the status format complete, but they do not prove a human
+understands it. Confirm the 30-second four questions with a human or an
+independent reviewer: “What is true now?”, “What concrete state is the
+target?”, “What is still missing?”, and “Why does the next step close that
+gap?”. AI self-checking is not evidence of that understanding.
+
+Write `--plain-next` as one complete reader-facing statement containing both
+the next action and the part of the gap it closes. Do not infer that reason
+from `current_subtask`: work can continue in parallel and the current step can
+differ from the next action.
+
+When a subtask state changes, update the current situation and gap in the
+same command with `--plain-current-state` and `--plain-gap`; otherwise the
+dashboard intentionally clears those stale records. When a subtask's title
+or activity changes, update its `--plain-gap-step` in the same command.
+Adding a subtask also clears the task-level current situation and gap until
+they are recorded again. Use meaning and impact, not a vocabulary swap for
+technical terms.
 
 When a technical `--note`, `--next`, `--stuck-reason`, or `--needs-human`
 value changes, its corresponding plain explanation becomes stale and the

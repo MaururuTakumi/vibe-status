@@ -264,6 +264,7 @@ function historySection(label, events, { compact = false, emptyText = NOT_RECORD
 
 function taskBackgroundDetails(task) {
   const fields = [
+    ["ゴール（AIの記録）", task.plain_goal],
     ["技術テーマ", task.theme],
     ["技術的なゴール", task.goal],
     ["なぜ今", task.why_now],
@@ -294,6 +295,55 @@ function taskBackgroundDetails(task) {
   return details;
 }
 
+function stateTransitionBlock(label, value) {
+  return element("div", { className: "state-transition-card" }, [
+    element("p", { className: "catchup-label", text: label }),
+    element("p", {
+      className: "state-transition-value",
+      text: textOrPlaceholder(value),
+    }),
+  ]);
+}
+
+function processSection(task) {
+  const { roots, rootReasonById } = buildSubtaskForest(task.subtasks);
+  const steps = roots.map((subtask) => {
+    const stateText = SUBTASK_STATE_LABELS[subtask.state] || "状態未記録";
+    return element("li", { className: "process-step" }, [
+      element("div", { className: "process-step-heading" }, [
+        element("strong", {
+          className: "process-step-title",
+          text: textOrPlaceholder(subtask.plain_title),
+        }),
+        element("span", { className: `process-step-state process-step-${subtask.state || "unknown"}`, text: stateText }),
+      ]),
+      element("p", {
+        className: "process-step-gap",
+        text: `この一歩で埋まるもの: ${textOrPlaceholder(subtask.plain_gap_step)}`,
+      }),
+      subtask.state === "doing"
+        ? element("p", { className: "process-step-now", text: "いまここ" })
+        : null,
+      subtask.state === "done"
+        ? element("p", { className: "process-step-done", text: "作業完了（AI報告）" })
+        : null,
+      rootReasonById.has(subtask.id)
+        ? element("p", { className: "process-step-safety", text: rootReasonById.get(subtask.id) })
+        : null,
+    ]);
+  });
+  return element("div", { className: "catchup-block process-section" }, [
+    element("p", { className: "catchup-label", text: "差分を埋めるプロセス（AIの作業計画）" }),
+    steps.length > 0
+      ? element("ol", { className: "process-list" }, steps)
+      : element("p", { className: "catchup-value", text: NOT_RECORDED }),
+    element("p", {
+      className: "process-next",
+      text: `次の一歩: ${textOrPlaceholder(task.plain_next_action)}`,
+    }),
+  ]);
+}
+
 function selectHistorySections(task) {
   const allHistory = validHistory(task);
   const important = allHistory
@@ -309,34 +359,35 @@ function selectHistorySections(task) {
 }
 
 function catchupSection(task) {
-  const current = task.subtasks.find((item) => item.id === task.current_subtask);
   const decisionNeeded =
     task.lifecycle === "waiting_human" || Boolean(task.stuck?.needs_human);
-  const currentText = current
-    ? current.plain_title || PLAIN_NOT_RECORDED
-    : isNonEmptyText(task.plain_progress_note)
-      ? task.plain_progress_note
-      : task.lifecycle === "done"
-        ? "作業完了（AI報告）"
-        : task.lifecycle === "abandoned"
-          ? "中止"
-          : PLAIN_NOT_RECORDED;
-  const nextText = isNonEmptyText(task.plain_next_action)
-    ? task.plain_next_action
-    : task.lifecycle === "done"
-      ? "なし（作業完了）"
-      : task.lifecycle === "abandoned"
-        ? "なし（中止）"
-        : PLAIN_NOT_RECORDED;
+  const hasStatePair =
+    isNonEmptyText(task.plain_current_state) &&
+    isNonEmptyText(task.plain_target_state);
   const { important, recent } = selectHistorySections(task);
 
   return element("div", { className: "catchup" }, [
+    element("div", { className: "state-transition-flow" }, [
+      stateTransitionBlock("現在の状況（AIの記録）", task.plain_current_state),
+      stateTransitionBlock("更新後の理想状況（AIの記録）", task.plain_target_state),
+      stateTransitionBlock(
+        "その差分・まだ足りないこと（AIの記録）",
+        hasStatePair ? task.plain_gap : undefined,
+      ),
+    ]),
+    processSection(task),
     element("div", {
       className: decisionNeeded
         ? "catchup-block catchup-block-decision"
         : "catchup-block",
     }, [
       element("p", { className: "catchup-label", text: "人間の判断" }),
+      ["stuck", "waiting_human"].includes(task.lifecycle)
+        ? element("p", {
+            className: "catchup-value catchup-blocker",
+            text: `止まっている理由: ${task.stuck?.plain_reason || PLAIN_NOT_RECORDED}`,
+          })
+        : null,
       element("p", {
         className: decisionNeeded
           ? "catchup-value catchup-decision"
@@ -345,24 +396,6 @@ function catchupSection(task) {
           ? task.stuck?.plain_needs_human || PLAIN_NOT_RECORDED
           : "いま判断は不要です",
       }),
-    ]),
-    element("div", { className: "catchup-block" }, [
-      element("p", { className: "catchup-label", text: "ゴール" }),
-      element("p", {
-        className: "catchup-value",
-        text: isNonEmptyText(task.plain_goal) ? task.plain_goal : PLAIN_NOT_RECORDED,
-      }),
-    ]),
-    element("div", { className: "catchup-block" }, [
-      element("p", { className: "catchup-label", text: "いまの作業と次の一歩" }),
-      element("p", { className: "catchup-value", text: `いま: ${currentText}` }),
-      element("p", { className: "catchup-value", text: `次: ${nextText}` }),
-      ["stuck", "waiting_human"].includes(task.lifecycle)
-        ? element("p", {
-            className: "catchup-value catchup-blocker",
-            text: `止まっている理由: ${task.stuck?.plain_reason || PLAIN_NOT_RECORDED}`,
-          })
-        : null,
     ]),
     historySection("重要な決定", important, {
       emptyText: "平易な説明がある重要な決定はまだ記録されていません",
