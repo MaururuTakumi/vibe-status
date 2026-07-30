@@ -29,6 +29,10 @@ export function projectFilePath(projectPath) {
   return path.join(projectStatusDir(projectPath), "project.yaml");
 }
 
+export function requirementsFilePath(projectPath) {
+  return path.join(projectStatusDir(projectPath), "requirements.yaml");
+}
+
 export function tasksDirPath(projectPath) {
   return path.join(projectStatusDir(projectPath), "tasks");
 }

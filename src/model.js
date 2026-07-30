@@ -7,10 +7,18 @@ import {
   DEFAULT_STALE_MINUTES,
   projectFilePath,
   projectStatusDir,
+  requirementsFilePath,
   SCHEMA_VERSION,
   tasksDirPath,
 } from "./config.js";
 import { ensureLocallyIgnored, readRegistry, registerProject } from "./registry.js";
+import {
+  deriveRequirementsDashboard,
+  lookupRequirement,
+  readRequirementsRegistry,
+  validateRequirementId,
+  validateRequirementsData,
+} from "./requirements.js";
 import {
   readYamlFile,
   updateYamlFile,
@@ -94,6 +102,12 @@ export function validateTaskData(task) {
     errors.push("revisionは1以上の整数である必要があります");
   }
   if (!task.title) errors.push("titleが必要です");
+  if (
+    Object.prototype.hasOwnProperty.call(task, "requirement_id") &&
+    !validateRequirementId(task.requirement_id)
+  ) {
+    errors.push("requirement_idはR1からR999の形式である必要があります");
+  }
   if (!LIFECYCLES.has(task.lifecycle)) {
     errors.push(`lifecycleが不正です: ${task.lifecycle}`);
   }
@@ -432,6 +446,7 @@ export async function startTask({
   plainCurrentState,
   plainTargetState,
   plainGap,
+  requirementId,
   whyNow,
   userImpact,
   subtasks,
@@ -447,6 +462,9 @@ export async function startTask({
 
   const project = await initProject({ projectPath, home, now });
   const canonicalPath = project.path;
+  const requirementLookup = requirementId
+    ? await lookupRequirement(canonicalPath, requirementId, now)
+    : null;
   const date = iso(now).slice(0, 10).replaceAll("-", "");
   const taskId = `${date}-${slugify(title)}-${randomBytes(2).toString("hex")}`;
   const filePath = taskFilePath(canonicalPath, taskId);
@@ -485,6 +503,16 @@ export async function startTask({
     plain_title: plainTitle || title,
     issue,
     ...(issueLookup ? { issue_lookup: issueLookup } : {}),
+    ...(requirementId ? { requirement_id: requirementId } : {}),
+    ...(requirementLookup?.status === "unknown"
+      ? {
+          requirement_lookup: {
+            status: "unknown",
+            reference: requirementLookup.reference,
+            checked_at: requirementLookup.checked_at,
+          },
+        }
+      : {}),
     ...(goal ? { goal } : {}),
     ...(plainGoal !== undefined ? { plain_goal: plainGoal } : {}),
     ...(plainCurrentState !== undefined ? { plain_current_state: plainCurrentState } : {}),
@@ -710,6 +738,7 @@ export async function updateTask({
   plainCurrentState,
   plainTargetState,
   plainGap,
+  requirementId,
   plainNote,
   plainNextAction,
   lifecycle,
@@ -742,6 +771,9 @@ export async function updateTask({
 } = {}) {
   const canonicalPath = await canonicalProjectPath(projectPath);
   const filePath = taskFilePath(canonicalPath, taskId);
+  const requirementLookup = requirementId !== undefined
+    ? await lookupRequirement(canonicalPath, requirementId, now)
+    : null;
 
   return updateYamlFile(filePath, null, (task) => {
     if (!task) throw new Error(`taskが見つかりません: ${taskId}`);
@@ -762,6 +794,19 @@ export async function updateTask({
         name: agent || task.agent?.name || "codex",
         session: session || task.agent?.session || null,
       };
+    }
+
+    if (requirementId !== undefined) {
+      task.requirement_id = requirementId;
+      if (requirementLookup?.status === "unknown") {
+        task.requirement_lookup = {
+          status: "unknown",
+          reference: requirementLookup.reference,
+          checked_at: requirementLookup.checked_at,
+        };
+      } else {
+        delete task.requirement_lookup;
+      }
     }
 
     const actorFallback = () =>
@@ -1202,6 +1247,31 @@ export async function loadDashboardState({
     }
     tasks.sort((a, b) => taskPriority(a) - taskPriority(b));
 
+    let requirements;
+    try {
+      const registry = await readRequirementsRegistry(projectPath);
+      requirements = deriveRequirementsDashboard(registry, tasks);
+    } catch (error) {
+      requirements = {
+        configured: true,
+        error: error.message,
+        product_goal: null,
+        items: [],
+        progress: { done: 0, total: 0 },
+        out_of_scope_count: 0,
+        active_location: null,
+        unlinked_active_tasks: [],
+      };
+    }
+    const requirementById = new Map(
+      requirements.items.map((item) => [item.id, item]),
+    );
+    for (const task of tasks) {
+      task.requirement = task.requirement_id
+        ? requirementById.get(task.requirement_id) || null
+        : null;
+    }
+
     const summary = {
       active: tasks.filter((task) => task.lifecycle === "active").length,
       stuck: tasks.filter((task) => task.lifecycle === "stuck").length,
@@ -1214,6 +1284,7 @@ export async function loadDashboardState({
       ...project,
       path: projectPath,
       validation_errors: validateProjectData(project),
+      requirements,
       tasks,
       summary,
     });
@@ -1236,6 +1307,19 @@ export async function validateProject(projectPath = process.cwd()) {
     file: projectFilePath(canonicalPath),
     errors: validateProjectData(project),
   });
+
+  const requirementsPath = requirementsFilePath(canonicalPath);
+  try {
+    const requirements = await readYamlFile(requirementsPath, { allowMissing: true });
+    if (requirements) {
+      results.push({
+        file: requirementsPath,
+        errors: validateRequirementsData(requirements),
+      });
+    }
+  } catch (error) {
+    results.push({ file: requirementsPath, errors: [error.message] });
+  }
 
   const entries = await fs.readdir(tasksDirPath(canonicalPath), {
     withFileTypes: true,

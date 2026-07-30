@@ -14,6 +14,7 @@ Vibe Statusは、複数プロジェクトで動くCodexやClaude CodeなどのAI
 ## 特徴
 
 - 複数プロジェクトの現在地を1つの画面に集約
+- 製品ゴール、達成要件、今回はやらない範囲、現在作業中の要件を1枚の地図で表示
 - 画面幅に応じて3列・2列・1列へ変わるレスポンシブ表示
 - 専門知識がなくても、現在・目標・不足・次の一歩を追える
 - 大きなテーマ、サブタスク、スタック、判断待ちを表示
@@ -113,6 +114,35 @@ Skillを使わずCLIから操作することもできます。
 ```bash
 node ./bin/asd.js init --project /path/to/project --name "表示名"
 
+node ./bin/asd.js req set-goal \
+  --project /path/to/project \
+  --statement "利用者がAI開発の全体像と現在地を理解できる" \
+  --origin ai
+
+node ./bin/asd.js req add \
+  --project /path/to/project \
+  --title "全体ゴールから現在の作業までを確認できる" \
+  --scope in \
+  --origin ai
+
+# 人間が内容を明示承認した後にだけ、AI下書き作成とは分けて実行
+node ./bin/asd.js req set-goal \
+  --project /path/to/project \
+  --statement "利用者がAI開発の全体像と現在地を理解できる" \
+  --origin ai \
+  --approved-by "takumi"
+
+node ./bin/asd.js req approve R1 \
+  --project /path/to/project \
+  --by "takumi"
+
+node ./bin/asd.js req add \
+  --project /path/to/project \
+  --title "別端末へ状態を同期する" \
+  --scope out \
+  --out-reason "まず同じ端末で理解できる体験を確かめるため" \
+  --origin human
+
 node ./bin/asd.js start \
   --project /path/to/project \
   --title "Realtime sync" \
@@ -122,6 +152,7 @@ node ./bin/asd.js start \
   --plain-current-state "画面は更新し直さないと新しい状態が見えない" \
   --plain-target-state "画面を開いたまま新しい状態が見える" \
   --plain-gap "状態変更を画面へ届ける仕組みがない" \
+  --requirement R1 \
   --subtask "Define state|状態形式を決める" \
   --subtask-gap-step "画面へ届ける情報を決める" \
   --subtask "Build UI|画面を作る" \
@@ -154,6 +185,39 @@ sleep中、background作業中、停止中、エラー中の場合は新しい�
 場合も反映されません。別端末との同期はなく、Skillを呼んでいない別session
 が以前の追跡を自動で継続することもありません。
 
+### 製品ゴールと要件の地図
+
+Skillへ作業の追跡を頼む場合、製品地図は必須です。ダッシュボードを開くだけで
+作業を追跡しない場合のみ、地図を作らずに利用できます。地図がまだない場合は、
+AIが依頼文をもとに製品ゴールと最低1件の「できるようにすること」を下書きしてから
+taskを開始します。
+
+製品地図は、変化し続けるtaskの外側に、安定した製品ゴールと
+「できるようにすること」「今回はやらないこと」を記録できます。要件は
+`R1`のようなIDでtaskへ関連付けます。新しいtaskは、利用者価値を表す
+`scope: in`の要件1件をprimary requirementとして必ず関連付けます。以前の
+バージョンで作られた未関連taskは引き続き読めますが、新しい未関連taskは
+作りません。要件の進捗は関連taskから導出され、別の完了率を手入力しません。
+
+製品ゴールは「誰が何をできるようになるか」、`scope: in`は利用者が使える・
+観測できる成果、`scope: out`は今回提供しない成果とその理由として書きます。
+ファイル変更、ライブラリ、migrationなどの技術手段はtaskやsubtaskへ記録します。
+
+AIが依頼文から追加した要件は「AI下書き・未承認」と表示されます。
+`asd req approve R1 --by "名前"`は、人間から明示的な承認指示があったことを
+AI下書き作成とは分けて申告記録するコマンドです。`origin: human`は著者を表す
+だけで承認ではなく、承認も独立した検証済み状態を意味しません。承認済みの
+製品ゴール、要件タイトルやスコープ、`scope: out`の理由を変更すると承認記録が
+外れ、再承認が必要になります。要件は削除せず、今回は扱わないものを理由つきの
+`scope: out`へ移します。
+
+合意済み範囲を広げる必要が出た場合、AIは新しいcapabilityを下書きし、
+`decision_requested`を記録してtaskを`waiting_human`にします。人間の判断前に
+拡張部分へ着手しません。作業前の30秒5問gateでは、
+「製品ゴールの利用者価値／taskのprimary requirementと承認・AI下書き状態／
+今回はやらないこと、その理由と承認・AI下書き状態／現在と不足／
+次の一歩が不足を埋める理由」を地図とtaskから説明できるか確認します。
+
 ## 保存場所
 
 各プロジェクト:
@@ -161,6 +225,7 @@ sleep中、background作業中、停止中、エラー中の場合は新しい�
 ```text
 .agent-status/
 ├── project.yaml
+├── requirements.yaml
 └── tasks/
     └── <task-id>.yaml
 ```
