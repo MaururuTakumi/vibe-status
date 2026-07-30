@@ -65,6 +65,19 @@ const REFRESH_EXPLANATION =
   "AIや会話へ常時接続せず、会話・コード・端末を自動監視しません。" +
   "別端末とは同期しません。";
 
+const REQUIREMENT_STATUS_LABELS = {
+  done: "完了（AI報告）",
+  active: "作業中",
+  not_started: "未着手",
+  out_of_scope: "今回はやらない",
+};
+
+const REQUIREMENT_APPROVAL_LABELS = {
+  human_approved: "人間が承認（申告）",
+  ai_draft: "AI下書き・未承認",
+  human_unapproved: "人間の言葉として記録・未承認",
+};
+
 function element(tag, options = {}, children = []) {
   const node = document.createElement(tag);
   if (options.className) node.className = options.className;
@@ -110,6 +123,29 @@ function textOrPlaceholder(value, placeholder = NOT_RECORDED) {
 
 function isNonEmptyText(value) {
   return typeof value === "string" && Boolean(value.trim());
+}
+
+function requirementApprovalLabel(value) {
+  return REQUIREMENT_APPROVAL_LABELS[value] || "出所はまだ記録されていません";
+}
+
+function taskRequirementContext(task) {
+  if (task.requirement) {
+    return element("p", {
+      className: "task-requirement-context",
+      text: `要件: ${task.requirement.id} ${task.requirement.title}`,
+    });
+  }
+  if (task.requirement_id) {
+    return element("p", {
+      className: "task-requirement-context task-requirement-unknown",
+      text: `要件: ${task.requirement_id}（要件一覧で確認できません）`,
+    });
+  }
+  return element("p", {
+    className: "task-requirement-context task-requirement-unlinked",
+    text: "要件との対応: まだ記録されていません",
+  });
 }
 
 function isValidTimestamp(value) {
@@ -749,6 +785,7 @@ function fullTaskCard(task, defaultOpen = false) {
 
   return element("article", { className: "task-card task-card-full" }, [
     header,
+    taskRequirementContext(task),
     catchupSection(task),
     technicalDetails(task, defaultOpen),
   ]);
@@ -798,7 +835,7 @@ function taskCard(task, compact = false) {
   ]);
   progress.querySelector(".progress-fill").style.width = `${percent}%`;
 
-  const body = [header, progress];
+  const body = [header, taskRequirementContext(task), progress];
   if (task.breakdown_progress) {
     body.push(
       element("p", {
@@ -1082,6 +1119,215 @@ function renderOverview(content) {
   );
 }
 
+function requirementMapItem(requirement, activeRequirementId) {
+  const status = requirement.derived_status || "not_started";
+  const isCurrent = requirement.id === activeRequirementId;
+  return element("li", {
+    className: `requirement-map-item requirement-map-item-${status}${isCurrent ? " is-current" : ""}`,
+  }, [
+    element("span", {
+      className: `requirement-map-status requirement-map-status-${status}`,
+      text: REQUIREMENT_STATUS_LABELS[status] || status,
+    }),
+    element("div", { className: "requirement-map-item-body" }, [
+      element("div", { className: "requirement-map-item-heading" }, [
+        element("strong", {
+          text: `${requirement.id} ${requirement.title}`,
+        }),
+        isCurrent
+          ? element("span", { className: "requirement-map-now-marker", text: "◀ いまここ" })
+          : null,
+      ]),
+      element("small", {
+        className: `requirement-map-approval requirement-map-approval-${requirement.approval || "unknown"}`,
+        text: requirementApprovalLabel(requirement.approval),
+      }),
+      isNonEmptyText(requirement.description)
+        ? element("p", {
+            className: "requirement-map-description",
+            text: requirement.description,
+          })
+        : null,
+    ]),
+  ]);
+}
+
+function requirementCurrentLocation(project, requirements) {
+  const location = requirements.active_location;
+  if (!location) {
+    return element("div", { className: "requirement-current-location" }, [
+      element("p", { className: "requirement-map-label", text: "いまここ" }),
+      element("p", {
+        className: "requirement-map-empty",
+        text: "現在作業中の要件はありません",
+      }),
+    ]);
+  }
+  const task = project.tasks.find((item) => item.id === location.task.id);
+  const taskButton = element("button", {
+    className: "requirement-current-task",
+    type: "button",
+    text: location.task.title,
+  });
+  if (task) {
+    taskButton.addEventListener("click", () => selectTask(project, task));
+  } else {
+    taskButton.disabled = true;
+  }
+  return element("div", { className: "requirement-current-location" }, [
+    element("p", { className: "requirement-map-label", text: "いまここ" }),
+    location.scope_warning
+      ? element("p", {
+          className: "requirement-scope-warning",
+          text: "注意: 「今回はやらない」要件に作業が関連付けられています",
+        })
+      : null,
+    element("ol", { className: "requirement-location-chain" }, [
+      element("li", {}, [
+        element("span", { text: "要件" }),
+        element("strong", {
+          text: location.requirement
+            ? `${location.requirement.id} ${location.requirement.title}`
+            : "要件一覧で確認できない参照",
+        }),
+      ]),
+      element("li", {}, [
+        element("span", { text: "タスク" }),
+        taskButton,
+      ]),
+      element("li", {}, [
+        element("span", { text: "現在の一歩" }),
+        element("strong", {
+          text: location.subtask?.title || "現在の一歩はまだ記録されていません",
+        }),
+      ]),
+    ]),
+  ]);
+}
+
+function requirementMap(project) {
+  const requirements = project.requirements || {
+    configured: false,
+    product_goal: null,
+    items: [],
+    progress: { done: 0, total: 0 },
+    out_of_scope_count: 0,
+    active_location: null,
+    unlinked_active_tasks: [],
+  };
+  if (requirements.error) {
+    return element("section", { className: "requirement-map requirement-map-error" }, [
+      element("p", { className: "eyebrow", text: "PRODUCT MAP" }),
+      element("h2", { text: "製品の地図" }),
+      element("p", {
+        className: "error-text",
+        text: `要件記録を読み取れません: ${requirements.error}`,
+      }),
+    ]);
+  }
+  if (!requirements.configured) {
+    return element("section", { className: "requirement-map requirement-map-empty-state" }, [
+      element("p", { className: "eyebrow", text: "PRODUCT MAP" }),
+      element("h2", { text: "製品の地図" }),
+      element("p", {
+        className: "requirement-map-empty",
+        text: "製品ゴールと要件はまだ記録されていません",
+      }),
+      element("p", {
+        className: "requirement-map-help",
+        text: "CodexまたはClaude Codeに「製品ゴールと要件を登録して」と依頼できます。",
+      }),
+    ]);
+  }
+
+  const activeRequirementId = requirements.active_location?.requirement?.id;
+  const inScope = requirements.items.filter((item) => item.scope === "in");
+  const outOfScope = requirements.items.filter((item) => item.scope === "out");
+  const goal = requirements.product_goal;
+  const unlinkedTasks = requirements.unlinked_active_tasks || [];
+  const outDetails = element("details", { className: "requirement-out-of-scope" }, [
+    element("summary", {
+      text: `今回はやらないこと ${outOfScope.length}件`,
+    }),
+    outOfScope.length
+      ? element(
+          "ul",
+          { className: "requirement-out-list" },
+          outOfScope.map((item) =>
+            element("li", {}, [
+              element("strong", { text: `${item.id} ${item.title}` }),
+              element("p", {
+                text: item.out_of_scope_reason || "対象外にした理由はまだ記録されていません",
+              }),
+              element("small", {
+                text: requirementApprovalLabel(item.approval),
+              }),
+            ]),
+          ),
+        )
+      : element("p", {
+          className: "requirement-map-empty",
+          text: "今回はやらないことは記録されていません",
+        }),
+  ]);
+
+  return element("section", { className: "requirement-map" }, [
+    element("div", { className: "requirement-map-heading" }, [
+      element("div", {}, [
+        element("p", { className: "eyebrow", text: "PRODUCT MAP" }),
+        element("h2", { text: "製品の地図" }),
+      ]),
+      element("span", {
+        className: "requirement-map-progress",
+        text: `${requirements.progress.done}/${requirements.progress.total} 要件完了（AI報告）`,
+      }),
+    ]),
+    element("div", { className: "requirement-goal" }, [
+      element("p", { className: "requirement-map-label", text: "製品ゴール" }),
+      element("p", {
+        className: "requirement-goal-statement",
+        text: goal?.statement || "製品ゴールはまだ記録されていません",
+      }),
+      goal
+        ? element("small", {
+            className: `requirement-map-approval requirement-map-approval-${goal.approval || "unknown"}`,
+            text: requirementApprovalLabel(goal.approval),
+          })
+        : null,
+    ]),
+    element("div", { className: "requirement-in-scope" }, [
+      element("div", { className: "requirement-section-heading" }, [
+        element("p", { className: "requirement-map-label", text: "できるようにすること" }),
+        element("span", { text: `${inScope.length}件` }),
+      ]),
+      inScope.length
+        ? element(
+            "ul",
+            { className: "requirement-map-list" },
+            inScope.map((item) => requirementMapItem(item, activeRequirementId)),
+          )
+        : element("p", {
+            className: "requirement-map-empty",
+            text: "できるようにすることはまだ記録されていません",
+          }),
+    ]),
+    outDetails,
+    requirementCurrentLocation(project, requirements),
+    unlinkedTasks.length
+      ? element("div", { className: "requirement-unlinked-warning" }, [
+          element("strong", {
+            text: `要件に対応づけられていない作業 ${unlinkedTasks.length}件`,
+          }),
+          element("p", {
+            text: unlinkedTasks
+              .map((task) => task.plain_title || task.title)
+              .join(" / "),
+          }),
+        ])
+      : null,
+  ]);
+}
+
 function renderProject(content, project) {
   document.querySelector("#page-title").textContent = project.name;
   content.append(
@@ -1099,6 +1345,7 @@ function renderProject(content, project) {
     content.append(element("div", { className: "error-banner", text: project.error }));
     return;
   }
+  content.append(requirementMap(project));
   if (project.tasks.length === 0) {
     content.append(element("div", { className: "empty-state", text: "このプロジェクトにタスクはありません" }));
     return;

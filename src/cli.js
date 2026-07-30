@@ -15,6 +15,13 @@ import {
   updateTask,
   validateProject,
 } from "./model.js";
+import {
+  addRequirement,
+  approveRequirement,
+  readRequirementsRegistry,
+  setProductGoal,
+  updateRequirement,
+} from "./requirements.js";
 import { startDashboardServer } from "./server.js";
 
 const BOOLEAN_FLAGS = new Set(["help", "json", "claim"]);
@@ -94,8 +101,17 @@ export function helpText() {
 
 使い方:
   asd init [--project PATH] [--name NAME]
+  asd req set-goal --statement TEXT [--origin human|ai]
+            [--approved-by NAME] [--project PATH]
+  asd req add --title TEXT --scope in|out [--out-reason TEXT]
+            [--origin human|ai] [--id R1] [--description TEXT] [--project PATH]
+  asd req update R1 [--title TEXT] [--scope in|out]
+            [--out-reason TEXT] [--description TEXT] [--project PATH]
+  asd req approve R1 --by NAME [--project PATH]
+  asd req list [--json] [--project PATH]
   asd start --title TITLE --subtask "作業名|平易な説明" [--subtask ...]
             [--theme THEME] [--issue OWNER/REPO#123] [--project PATH]
+            [--requirement R1]
             [--goal TEXT] [--why-now TEXT] [--user-impact TEXT]
             [--plain-theme TEXT] [--plain-goal TEXT]
             [--plain-current-state TEXT] [--plain-target-state TEXT] [--plain-gap TEXT]
@@ -106,6 +122,7 @@ export function helpText() {
             [--result TEXT] [--plain-gap-step TEXT] [--state todo|doing|done|skipped]
             [--evidence TYPE:REF] [--project PATH] [--claim]
   asd update TASK_ID [--subtask s1 --state todo|doing|done|skipped]
+            [--requirement R1]
             [--evidence TYPE:REF] [--note TEXT] [--next TEXT]
             [--purpose TEXT] [--activity TEXT] [--technical-area TEXT]
             [--technology NAME] [--deliverable TEXT] [--result TEXT]
@@ -132,6 +149,26 @@ export function helpText() {
   ASD_HOME       レジストリ保存先 (既定: ~/.codex/agent-dashboard)
   ASD_SESSION_ID エージェントセッション識別子
 `;
+}
+
+function formatRequirements(registry) {
+  if (!registry) return "製品ゴールと要件はまだ記録されていません";
+  const lines = [
+    `製品ゴール: ${registry.product_goal?.statement || "まだ記録されていません"}`,
+  ];
+  for (const requirement of registry.requirements || []) {
+    const scope = requirement.scope === "out" ? "今回はやらない" : "できるようにする";
+    const approval = requirement.approved_by
+      ? `人間が承認（申告: ${requirement.approved_by}）`
+      : requirement.origin === "ai"
+        ? "AI下書き・未承認"
+        : "人間の言葉として記録・未承認";
+    lines.push(`- ${requirement.id} [${scope}] ${requirement.title} / ${approval}`);
+    if (requirement.out_of_scope_reason) {
+      lines.push(`  理由: ${requirement.out_of_scope_reason}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 function formatList(state) {
@@ -170,6 +207,89 @@ export async function runCli(argv = process.argv.slice(2)) {
   }
 
   const home = dashboardHome();
+  if (command === "req") {
+    const action = positional[0];
+    const targetProject = projectPath(flags);
+    if (action === "list") {
+      const registry = await readRequirementsRegistry(targetProject);
+      print(flags.json ? registry : formatRequirements(registry), flags.json);
+      return;
+    }
+    await initProject({
+      projectPath: targetProject,
+      name: flags.name,
+      home,
+    });
+    if (action === "set-goal") {
+      const registry = await setProductGoal({
+        projectPath: targetProject,
+        statement: flags.statement,
+        origin: flags.origin || "ai",
+        approvedBy: flags["approved-by"],
+        actor: flags.actor || flags.agent || "codex",
+      });
+      print(
+        flags.json ? registry : "製品ゴールを更新しました",
+        flags.json,
+      );
+      return;
+    }
+    if (action === "add") {
+      const registry = await addRequirement({
+        projectPath: targetProject,
+        id: flags.id,
+        title: flags.title,
+        scope: flags.scope,
+        outOfScopeReason: flags["out-reason"],
+        description: flags.description,
+        origin: flags.origin || "ai",
+        actor: flags.actor || flags.agent || "codex",
+      });
+      const added = flags.id
+        ? registry.requirements.find((item) => item.id === flags.id)
+        : registry.requirements.at(-1);
+      print(
+        flags.json ? registry : `要件を追加しました: ${added.id}`,
+        flags.json,
+      );
+      return;
+    }
+    if (action === "update") {
+      const requirementId = positional[1];
+      if (!requirementId) throw new Error("REQUIREMENT_IDが必要です");
+      const registry = await updateRequirement({
+        projectPath: targetProject,
+        id: requirementId,
+        title: flags.title,
+        scope: flags.scope,
+        outOfScopeReason: flags["out-reason"],
+        description: flags.description,
+        actor: flags.actor || flags.agent || "codex",
+      });
+      print(
+        flags.json ? registry : `要件を更新しました: ${requirementId}`,
+        flags.json,
+      );
+      return;
+    }
+    if (action === "approve") {
+      const requirementId = positional[1];
+      if (!requirementId) throw new Error("REQUIREMENT_IDが必要です");
+      const registry = await approveRequirement({
+        projectPath: targetProject,
+        id: requirementId,
+        by: flags.by,
+        actor: flags.actor || flags.agent || "codex",
+      });
+      print(
+        flags.json ? registry : `人間の承認を申告記録しました: ${requirementId}`,
+        flags.json,
+      );
+      return;
+    }
+    throw new Error(`不明なreqコマンドです: ${action || "(empty)"}\n\n${helpText()}`);
+  }
+
   if (command === "init") {
     const project = await initProject({
       projectPath: projectPath(flags),
@@ -210,6 +330,7 @@ export async function runCli(argv = process.argv.slice(2)) {
       plainCurrentState: flags["plain-current-state"],
       plainTargetState: flags["plain-target-state"],
       plainGap: flags["plain-gap"],
+      requirementId: flags.requirement,
       whyNow: flags["why-now"],
       userImpact: flags["user-impact"],
       subtasks: parseSubtasks(flags.subtask, flags["subtask-gap-step"]),
@@ -266,6 +387,7 @@ export async function runCli(argv = process.argv.slice(2)) {
       plainCurrentState: flags["plain-current-state"],
       plainTargetState: flags["plain-target-state"],
       plainGap: flags["plain-gap"],
+      requirementId: flags.requirement,
       plainNote: flags["plain-note"],
       plainNextAction: flags["plain-next"],
       lifecycle: flags.lifecycle,

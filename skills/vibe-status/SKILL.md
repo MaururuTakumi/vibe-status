@@ -64,6 +64,89 @@ cross-device synchronization. A separate session that did not invoke this
 Skill does not automatically continue tracking an earlier session; invoke the
 Skill there and resume the existing task before recording further updates.
 
+## Create and keep the product requirement map current
+
+Every Skill invocation that tracks work must use the project-level product
+requirement map in
+`.agent-status/requirements.yaml`. It is the stable outer map around changing
+tasks: one product goal, the capabilities that are in scope, and the things
+that are explicitly out of scope. The dashboard derives requirement progress
+from linked tasks; never store or invent a separate requirement completion
+percentage. The only exception is an open-only invocation: if the user only
+asked to open the dashboard and no work will be tracked, stop after opening it
+without creating or changing the map.
+
+Before starting a tracked task, run:
+
+```bash
+node "<dashboard_root>/bin/asd.js" req list --project "$PWD" --json
+```
+
+- If no requirement map exists, create an AI-draft product goal and at least
+  one AI-draft `scope: in` capability before calling `asd start`.
+- If the request does not match an existing requirement, add an AI draft
+  first with `req add --origin ai`, then link the task to that returned ID.
+  Do not invent an ID that is absent from the registry.
+- Link every new task to exactly one primary in-scope capability with
+  `--requirement <R-number>`. Do not start a new unlinked task. Existing
+  unlinked task records remain readable for backward compatibility; their
+  existence is not permission to create another one.
+- Record a human approval only after an explicit human instruction:
+  `req approve R2 --by "<name>"`. This is an approval claim, not independent
+  verification. `origin: human` is authorship, not approval. Never infer
+  approval from silence or from an AI-authored plan.
+- If work would expand the agreed scope, do not silently start it. Add an AI
+  draft requirement, record a `decision_requested` event explaining the
+  choice and its impact, set the task to `waiting_human`, and wait for the
+  human decision before doing that work.
+- Do not delete requirements. Move an item to `scope: out` with a concrete
+  reason. Changing an approved product-goal statement, a requirement title or
+  scope, or an approved out-of-scope reason intentionally removes its approval
+  so the changed meaning must be approved again.
+
+Author the map as a user-value contract:
+
+- `product_goal.statement`: one sentence saying who can achieve what useful
+  outcome. Do not name files, frameworks, database choices, or implementation.
+- `scope: in`: one independently understandable capability a user can use or
+  observe that is necessary for the goal.
+- `scope: out`: one plausible capability intentionally not delivered now,
+  with a concrete reason expressed in user or product terms.
+
+Put technical means, file changes, migrations, libraries, and implementation
+steps on the linked task or its subtasks, never in place of goal/in/out
+capabilities.
+
+Example for a new map (AI draft first):
+
+```bash
+node "<dashboard_root>/bin/asd.js" req set-goal \
+  --project "$PWD" \
+  --statement "<what the product should make possible>" \
+  --origin ai
+
+node "<dashboard_root>/bin/asd.js" req add \
+  --project "$PWD" \
+  --title "<capability a person should have>" \
+  --scope in \
+  --origin ai
+```
+
+Only after the human explicitly approves, record product-goal and capability
+approval separately from their AI-draft creation:
+
+```bash
+node "<dashboard_root>/bin/asd.js" req set-goal \
+  --project "$PWD" \
+  --statement "<the exact unchanged AI-draft product goal>" \
+  --origin ai \
+  --approved-by "<name>"
+
+node "<dashboard_root>/bin/asd.js" req approve R1 \
+  --project "$PWD" \
+  --by "<name>"
+```
+
 ## Track the current task
 
 When the invocation includes work to track:
@@ -90,7 +173,10 @@ When the invocation includes work to track:
    the same order as `--subtask` and must have the same count when used.
 3. If the user named a GitHub Issue, pass its exact number,
    `OWNER/REPO#NUMBER`, or URL to `--issue`. Do not guess an Issue.
-4. Start one task using the `dashboard_root` returned by the start command:
+4. Resolve exactly one primary in-scope requirement as described above. If the
+   map is absent, create the AI-draft goal and capability first. Never call
+   `asd start` without `--requirement` for newly tracked work.
+5. Start one task using the `dashboard_root` returned by the start command:
 
 ```bash
 node "<dashboard_root>/bin/asd.js" start \
@@ -106,6 +192,7 @@ node "<dashboard_root>/bin/asd.js" start \
   --plain-current-state "<observable situation now>" \
   --plain-target-state "<concrete completed situation>" \
   --plain-gap "<condition still missing>" \
+  --requirement "<primary in-scope R-number>" \
   --subtask "<technical step>|<plain-language step>" \
   --subtask-gap-step "<which part of the gap this step closes>"
 ```
@@ -168,13 +255,14 @@ cannot explain the meaning without guessing, omit the plain field and leave
 the dashboard's not-recorded message visible.
 
 Keep `--plain-current-state`, `--plain-target-state`, and `--plain-gap`
-current too. These are the four reading elements together with the process:
-current situation, target situation, remaining gap, and the subtask process.
-They make the status format complete, but they do not prove a human
-understands it. Confirm the 30-second four questions with a human or an
-independent reviewer: “What is true now?”, “What concrete state is the
-target?”, “What is still missing?”, and “Why does the next step close that
-gap?”. AI self-checking is not evidence of that understanding.
+current too. Before work proceeds beyond setup, run a 30-second five-question
+gate with a human or an independent reviewer: “What useful outcome is the
+product goal?”, “Which primary requirement is this task advancing, and is it
+human-approved or an AI draft?”, “What is explicitly out of scope, why, and
+is that boundary human-approved or an AI draft?”, “What is true now and what
+is still missing?”, and “Why does the next step close that gap?”. If any
+answer cannot be found from the map and task record, fix the authoring first.
+AI self-checking is not evidence that a person can understand it.
 
 Write `--plain-next` as one complete reader-facing statement containing both
 the next action and the part of the gap it closes. Do not infer that reason
@@ -249,7 +337,7 @@ independently verified. Do not mark work complete without local evidence.
 
 - Never upload `.agent-status/` data to a hosted launcher.
 - Never write secrets, credentials, patient data, private keys, raw logs, or
-  unnecessary personal information into status YAML. Do not record hidden
-  thought process or chain-of-thought.
+  unnecessary personal information into task or requirement YAML. Do not
+  record hidden thought process or chain-of-thought.
 - Do not modify tracked `.gitignore`; the CLI uses the local Git exclude file.
 - Reuse a healthy local server instead of starting duplicates.
